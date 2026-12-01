@@ -51,8 +51,9 @@ final class ApprovalJourneyTests: XCTestCase {
         try await hub.verify([bash], seeded: seeded)
         XCTAssertTrue(bashCard.waitForNonExistence(timeout: 10))
 
-        let sendCard = card(send, in: dock)
-        let deny = action(send, in: sendCard)
+        let sendTool = dock.staticTexts["mail_send"].firstMatch
+        XCTAssertTrue(sendTool.waitForExistence(timeout: 15), "Expected the remaining mail permission")
+        let deny = action(send, in: dock)
         try await capture("assistant-send", appearance)
         deny.tap()
         try await hub.verify([bash, send], seeded: seeded)
