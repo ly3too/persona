@@ -20,12 +20,10 @@ final class ApprovalJourneyTests: XCTestCase {
         let bash = Decision(id: "ix_assistant_bash", allow: true)
         let send = Decision(id: "ix_assistant_send", allow: false)
         let photos = Decision(id: "ix_photos_check", allow: allowAgent)
-        let seeded = try await hub.pending()
+        let seeded = try await hub.freshPending()
         for decision in [bash, send, photos] {
             XCTAssertTrue(seeded.contains(decision.id), "Missing seeded permission \(decision.id)")
         }
-        let initial = try await hub.receipts()
-        XCTAssertEqual(initial, [], "Start a fresh mock for each appearance")
 
         let app = try hub.launch(appearance: appearance, arguments: [
             "-tab", "assistant",
@@ -98,6 +96,21 @@ private struct Decision: Equatable {
 }
 
 private extension VisionMockHub {
+
+    func freshPending() async throws -> Set<String> {
+        // As in pairing, a fresh loopback fixture can time out on its first read.
+        let deadline = ContinuousClock.now.advanced(by: .seconds(40))
+        while true {
+            do {
+                let seeded = try await pending()
+                let initial = try await receipts()
+                XCTAssertEqual(initial, [], "Start a fresh mock for each appearance")
+                return seeded
+            } catch let error as URLError where error.code == .timedOut && ContinuousClock.now < deadline {
+                try await Task.sleep(for: .milliseconds(250))
+            }
+        }
+    }
 
     func pending() async throws -> Set<String> {
         struct Interaction: Decodable { let id: String }
