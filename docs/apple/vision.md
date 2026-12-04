@@ -95,6 +95,9 @@ attachments. The PNGs are named `assistant-main`, `agents-list`, `agent-chat` an
 
 ### Approvals
 
+In Apple CI, dispatch the `vision` lane with `vision_journey=approvals`. The
+`persona-vision-approvals` artifact contains five screenshots for each appearance.
+
 Run `PERSONA_VISION_JOURNEY=approvals scripts/ci/apple.sh vision` with the same local Xcode and runtime
 settings as the navigation test. Each appearance cold-launches Assistant with two pending permissions.
 The test allows the command, denies the send request, then opens the Agent through the Needs You ornament.
