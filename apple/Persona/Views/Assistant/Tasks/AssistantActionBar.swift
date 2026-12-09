@@ -452,8 +452,11 @@ nonisolated enum AssistantEntries {
             }
             // the To-dos page's waits: live work and owner decisions above outrank a hold or an open pull request
             else if !isSuperseded, Self.parks(todo, triage, byID: byID) { parked.append((row, 0, when)); listed() }
+            // a parent's own timestamp can be stale while it works (a not-started one through a working step, above): open
+            // again then, as the web's and the hub's (spec/fixtures/entries/tray, `a_working_step_under_a_stale_parent`);
+            // an idle parent stays shelved and its working step is In Progress on its own, in the parent's group
             else if !isSuperseded, bucket == .open || (todo.doneAt == nil && todo.reviewState == .pendingReview)
-                        || (!todo.isDone && !todo.isCancelled && activeSubtasks[todo.id] != nil) {
+                        || (bucket == .shelved && status == .working) {
                 let live = status == .working || status == .waiting || activeSubtasks[todo.id] != nil
                 if bucket == .open, todo.reviewState != .pendingReview, !live { idle.insert(todo.id) }
                 open.append((row, rank(todo, status), when))
@@ -701,13 +704,18 @@ nonisolated struct ActionTrayContent: Equatable, Sendable {
     /// also an In Progress row folds into that row, which opens onto it (`RowSteps`). Only the rows fold: the entry's
     /// count stays every In Progress task's (`runningFolded`), until the hub says how many groups there are (the web
     /// counts them itself; a count is the hub's to give). `parent`: a to-do's `part_of`. Needs You keeps each task's own row.
+    /// A step whose group the hub roots at a shelved task stays a row of its own: the app lists shelved tasks only as a
+    /// count (`shelvedLine`), where the web draws the step under its shelved parent, so folding it would hide work that
+    /// runs (the hub's `a_working_step_under_a_stale_parent`).
     mutating func foldRunning(parent: (String) -> String?) {
-        let roots = runningRoots
-            ?? Self.taskRoots(running.compactMap { if case .entry(.task(let id, _, _)) = $0 { id } else { nil } }, parent: parent)
+        let ids = running.compactMap { if case .entry(.task(let id, _, _)) = $0 { id } else { nil } }
+        let roots = runningRoots ?? Self.taskRoots(ids, parent: parent)
+        let shown = Set(ids)
         let before = running.count
         running = running.filter { row in
             guard case .entry(.task(let id, _, _)) = row else { return true }
-            return roots[id, default: id] == id
+            let root = roots[id, default: id]
+            return root == id || !shown.contains(root)
         }
         runningFolded = before - running.count
     }

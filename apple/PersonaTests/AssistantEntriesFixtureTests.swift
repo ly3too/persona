@@ -52,12 +52,92 @@ final class AssistantEntriesFixtureTests: XCTestCase {
         var finished_new: [String]?
     }
 
+    private struct TrayFixture: Decodable {
+        var version: Int
+        var cases: [TrayCase]
+    }
+
+    /// A case of spec/fixtures/entries/tray: the input and the tray the hub sorts for it, nothing else.
+    private struct TrayCase: Decodable {
+        var name: String
+        var input: Input
+        var expected: TrayExpected
+    }
+
+    private struct TrayExpected: Decodable {
+        var tray: ConversationTrayEntries
+    }
+
     private struct Activity: Decodable {
         var tasks: Int
         var subagents: Int
         var workflows: Int
         var phase: String?
         var progress: String?
+    }
+
+    /// The hub's own grouping cases (spec/fixtures/entries/tray/cases.json, #25810, which `assistant-tray-fixture.test.ts`
+    /// replays for the web and server/internal/assistant/tray for the manager): the app's split lists each entry's rows as
+    /// the hub sorts them, Parked in the hub's groups and every count as the hub's, and the hub's In Progress applied to it
+    /// gives the tray's rows, roots and number, a step folded under its root (#27118).
+    func testTheTrayCasesSortAndGroupAsTheHub() throws {
+        let data = try Data(contentsOf: Self.repo.appending(path: "spec/fixtures/entries/tray/cases.json"))
+        let fixture = try JSON.decoder.decode(TrayFixture.self, from: data)
+        XCTAssertEqual(fixture.version, 1)
+        XCTAssertGreaterThanOrEqual(fixture.cases.count, 9)
+        for c in fixture.cases {
+            let i = c.input, want = c.expected.tray
+            let now = try XCTUnwrap(JSON.parseDate(i.now), c.name)
+            let got = AssistantEntries.split(conversation: i.conversation, main: i.main, todos: i.todos, sessions: i.sessions,
+                                             interactions: i.interactions, plans: i.plans, feed: i.feed, now: now)
+            let parent = { (id: String) in i.todos.first { $0.id == id }?.partOf }
+            let keys = { (rows: [ConversationTrayRow]?) in (rows ?? []).map(\.key.rawValue) }
+            let running = want.running ?? ConversationTrayEntry(), parked = want.parked ?? ConversationTrayEntry()
+            let review = want.review ?? ConversationTrayEntry(), verify = want.verify ?? ConversationTrayEntry()
+            let finished = want.finished ?? ConversationTrayEntry()
+            // each entry's rows, in the hub's order
+            XCTAssertEqual(got.running.map(\.id), keys(running.rows), "\(c.name): In Progress")
+            XCTAssertEqual(got.shelved.map(\.id), keys(running.shelved), "\(c.name): shelved")
+            XCTAssertEqual(got.verify.map(\.id), keys(verify.rows), "\(c.name): To Verify")
+            XCTAssertEqual(got.parked.map(\.id), keys(parked.rows), "\(c.name): Parked")
+            XCTAssertEqual(got.review.map(\.id), keys(review.rows), "\(c.name): Persona reviewing")
+            XCTAssertEqual(got.reviewUncounted, Set(keys(review.rows?.filter { $0.uncounted == true })), "\(c.name): uncounted reviews")
+            XCTAssertEqual(got.finished.map(\.id), keys(finished.rows), "\(c.name): Finished")
+            XCTAssertEqual(got.finished.filter(\.fresh).map(\.id), keys(finished.rows?.filter { $0.fresh == true }), "\(c.name): Finished, new")
+            // Parked's groups (each row's root, the hub's `root`) and every number but In Progress's, which is the hub's
+            let parkedRoots = ActionTrayContent.taskRoots(got.parked.compactMap { if case .task(let id, _, _) = $0 { id } else { nil } },
+                                                          parent: parent)
+            for row in parked.rows ?? [] where row.key.rawValue.hasPrefix("task:") {
+                let id = String(row.key.rawValue.dropFirst("task:".count))
+                XCTAssertEqual("task:" + (parkedRoots[id] ?? "?"), row.root?.rawValue ?? row.key.rawValue, "\(c.name): \(id)'s group in Parked")
+            }
+            var content = ActionTrayContent(got)
+            content.groupParked(parent: parent)
+            XCTAssertEqual(content.count(.parked), parked.n, "\(c.name): Parked's number")
+            XCTAssertEqual(content.count(.review), review.n, "\(c.name): Persona reviewing's number")
+            XCTAssertEqual(content.count(.verify), verify.n, "\(c.name): To Verify's number")
+            XCTAssertEqual(content.count(.finished), finished.n, "\(c.name): Finished's number")
+            XCTAssertNil(content.number(.running), "\(c.name): no number without the hub's tray")
+            // the hub's In Progress on the app's entries: its rows, its roots, its number, and one row per group
+            let tray = ConversationTray(epoch: ConversationTrayEpoch("e"), rev: 1, entries: want)
+            let merged = try XCTUnwrap(ConversationTrays.running(got, tray: tray, parent: parent), c.name)
+            XCTAssertEqual(merged.entries.running.map(\.id), keys(running.rows), "\(c.name): the tray's In Progress rows")
+            XCTAssertEqual(merged.entries.shelved.map(\.id), keys(running.shelved), "\(c.name): the tray's shelved rows")
+            for row in (running.rows ?? []) + (running.shelved ?? []) where row.key.rawValue.hasPrefix("task:") {
+                let id = String(row.key.rawValue.dropFirst("task:".count))
+                XCTAssertEqual("task:" + (merged.roots[id] ?? "?"), row.root?.rawValue ?? row.key.rawValue, "\(c.name): \(id)'s group")
+            }
+            XCTAssertEqual(merged.count, running.n, c.name)
+            var withTray = ActionTrayContent(merged.entries)
+            withTray.runningNumber = merged.count
+            withTray.runningRoots = merged.roots
+            withTray.foldRunning(parent: parent)
+            XCTAssertEqual(withTray.number(.running), running.n, "\(c.name): In Progress's number")
+            // one row per group; a step rooted at a shelved task stays its own row, as the app lists shelved tasks only as a count
+            let rowKeys = Set(keys(running.rows))
+            XCTAssertEqual(withTray.running.map(\.id), keys(running.rows?.filter { $0.root.map { !rowKeys.contains($0.rawValue) } ?? true }),
+                           "\(c.name): one row per group")
+        }
     }
 
     func testEveryCaseSplitsAsTheWebAndAndroid() throws {
