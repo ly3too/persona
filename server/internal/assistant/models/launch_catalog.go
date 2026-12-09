@@ -194,7 +194,7 @@ func (c *Component) PreflightUnplacedTask(ctx context.Context, in assistantwire.
 		return FormatLaunchFailure(df, lang)
 	}
 	if strings.TrimSpace(in.Launcher) != "" {
-		_, _, err := c.ResolveLaunch(ctx, LaunchResolveReq{Draft: in, DraftFn: launchadapt.DraftFromTaskPlan, Lang: lang})
+		_, _, err := c.ResolveLaunch(ctx, LaunchResolveReq{Draft: in, DraftFn: launchadapt.DraftFromTaskPlan, EntryPoint: "task_plan", Lang: lang})
 		var refusal *rpc.Error
 		if errors.As(err, &refusal) && refusal.Code == "readonly_unsupported" {
 			return err

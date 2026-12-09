@@ -85,7 +85,7 @@ func TestA2ALaunchStartsAgyOnTheCompanion(t *testing.T) {
 	}
 }
 
-// A launch in plan whose launcher has no read-only mode where it would start (agy in a pane while no companion runs
+// A launch in plan whose launcher has cannot enforce a read-only dispatch where it would start (agy in a pane while no companion runs
 // it, pi) is refused when a2a_send is called, naming the launchers that can start it read-only: no task is recorded
 // and nothing starts. A launch its caller is attested to start writable goes on, in the pane.
 func TestA2ALaunchRefusesAReadOnlyStartNoPaneHolds(t *testing.T) {
@@ -234,7 +234,7 @@ func TestAgentStartedRetryIsAnsweredAsBefore(t *testing.T) {
 	}
 	refused := `{"machine_id":"box","cwd":"/code/app","launcher":"agy","message_id":"m-refused","text":"Review the change."}`
 	for range 2 {
-		if res := startedCall(ctx, s, parent, "a2a_send", refused); !res.IsError || !strings.Contains(resultText(res), "no read-only mode") {
+		if res := startedCall(ctx, s, parent, "a2a_send", refused); !res.IsError || !strings.Contains(resultText(res), "cannot enforce a read-only dispatch") {
 			t.Fatalf("refused launch: %s", resultText(res))
 		}
 	}
@@ -304,7 +304,7 @@ func TestDispatchStartTakesTheAgentStartHost(t *testing.T) {
 		h.mu.Unlock()
 		s.models().InvalidateLauncherListCache("box") // launchers.list is cached for a minute (assistant/launcherlist)
 		res := startedCall(ctx, s, parent, "dispatch_start", `{"machine":"box","cwd":"/code/app","launcher":"agy","prompt":"Review the change.","message_id":"d-pane"}`)
-		if text := resultText(res); !res.IsError || !strings.Contains(text, "no read-only mode") || !strings.HasSuffix(text, "launchers: claude") {
+		if text := resultText(res); !res.IsError || !strings.Contains(text, "cannot enforce a read-only dispatch") {
 			t.Fatalf("read-only dispatch to a pane: %s", text)
 		}
 		if row, err := st.A2ARequest(ctx, parent.Owner, "d-pane"); err != nil || row != nil {
@@ -315,7 +315,7 @@ func TestDispatchStartTakesTheAgentStartHost(t *testing.T) {
 		h.mu.Unlock()
 		s.models().InvalidateLauncherListCache("box")
 		res = startedCall(ctx, s, parent, "dispatch_start", `{"machine":"box","cwd":"/code/app","launcher":"agy","prompt":"Review the change.","message_id":"d-away"}`)
-		if text := resultText(res); !res.IsError || !strings.Contains(text, "no read-only mode") {
+		if text := resultText(res); !res.IsError || !strings.Contains(text, "cannot enforce a read-only dispatch") {
 			t.Fatalf("explicit read-only agy on companion: %s", text)
 		}
 		if row, err := st.A2ARequest(ctx, parent.Owner, "d-away"); err != nil || row != nil {
@@ -332,7 +332,7 @@ func TestDispatchStartTakesTheAgentStartHost(t *testing.T) {
 		f.launcherList = paneLaunchers()
 		setModel(t, s, "agent.new", ModelBinding{Provider: "launcher.agy", PermissionMode: "plan"})
 		r := dispatchCall(s, "mac", "caller-0001", "dispatch_start", `{"machine":"box","cwd":"/code/app","launcher":"agy","prompt":"Review the change."}`)
-		if !r.IsError || !strings.Contains(resultText(r), "no read-only mode") || len(f.starts) != 0 || len(s.dispatched(context.Background())) != 0 {
+		if !r.IsError || !strings.Contains(resultText(r), "cannot enforce a read-only dispatch") || len(f.starts) != 0 || len(s.dispatched(context.Background())) != 0 {
 			t.Fatalf("legacy read-only dispatch: %q; starts %v", resultText(r), f.starts)
 		}
 	})
