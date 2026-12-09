@@ -11,7 +11,7 @@ struct ConversationTraysTests {
     }
 
     private func row(_ key: String, root: String? = nil) -> ConversationTrayRow {
-        ConversationTrayRow(key: ConversationTrayRowKey(key), root: root.map(ConversationTrayRowKey.init))
+        ConversationTrayRow(key: ConversationTrayRowKey(key), root: root.map { ConversationTrayRowKey($0) })
     }
 
     private func task(_ id: String, _ status: AssistantEntries.Status = .working) -> AssistantEntries.Row {
