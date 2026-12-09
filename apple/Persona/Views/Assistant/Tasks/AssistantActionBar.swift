@@ -604,6 +604,11 @@ nonisolated struct ActionTrayContent: Equatable, Sendable {
     var summary: ExtensionAssistantView?
     /// In Progress rows folded into their parent's row (`foldRunning`): still counted.
     var runningFolded = 0
+    /// In Progress's number from the hub's tray (`ConversationTrays.running`, #27118); nil from a hub without trays, where
+    /// the entry shows no number (#25810 D5).
+    var runningNumber: Int?
+    /// In Progress's groups from the hub's tray (each task's root); nil without a tray, where they come from `part_of`.
+    var runningRoots: [String: String]?
 
     init() {}
 
@@ -639,11 +644,35 @@ nonisolated struct ActionTrayContent: Equatable, Sendable {
     func count(_ tray: ActionTray) -> Int {
         switch tray {
         case .summary: SummaryCard.count(summary)
-        case .running: running.count + runningFolded
+        case .running: runningNumber ?? running.count + runningFolded
         case .parked: parked.count - parkedFolded
         case .review: review.filter { !reviewUncounted.contains($0.id) }.count
         case .finished: finished.filter(\.fresh).count
         default: rows(tray).count
+        }
+    }
+
+    /// The number its entry and its tray header show: `count`, except In Progress without a tray from the hub, which
+    /// shows none (nil, #25810 D5: an unknown number is not zero).
+    func number(_ tray: ActionTray) -> Int? {
+        tray == .running && runningNumber == nil ? nil : count(tray)
+    }
+
+    /// Whether its entry is quiet (its mark faded, its words secondary): nothing counted in it; In Progress without a
+    /// number, nothing of it at work (the owner's B on the web, #26144), however many rows it lists.
+    func quiet(_ tray: ActionTray) -> Bool {
+        tray == .running && number(.running) == nil ? !runningAtWork : count(tray) == 0
+    }
+
+    /// In Progress without a number still says whether anything of it is at work (the owner's B on the web, #26144): an
+    /// Agent, or a task that has started.
+    var runningAtWork: Bool {
+        running.contains { row in
+            switch row {
+            case .entry(.agent): true
+            case .entry(.task(_, let status, _)): status != .notStarted
+            default: false
+            }
         }
     }
 
@@ -673,7 +702,8 @@ nonisolated struct ActionTrayContent: Equatable, Sendable {
     /// count stays every In Progress task's (`runningFolded`), until the hub says how many groups there are (the web
     /// counts them itself; a count is the hub's to give). `parent`: a to-do's `part_of`. Needs You keeps each task's own row.
     mutating func foldRunning(parent: (String) -> String?) {
-        let roots = Self.taskRoots(running.compactMap { if case .entry(.task(let id, _, _)) = $0 { id } else { nil } }, parent: parent)
+        let roots = runningRoots
+            ?? Self.taskRoots(running.compactMap { if case .entry(.task(let id, _, _)) = $0 { id } else { nil } }, parent: parent)
         let before = running.count
         running = running.filter { row in
             guard case .entry(.task(let id, _, _)) = row else { return true }
@@ -856,7 +886,7 @@ struct AssistantActionBar: View {
                         }
                     }
                     let entries = content.entries(open: open)
-                    ForEach(entries.filter { $0 != .summary }) { entry($0, count: content.count($0)) }
+                    ForEach(entries.filter { $0 != .summary }) { entry($0, count: content.number($0), quiet: content.quiet($0)) }
                     if inMain {
                         WrapUpEntry(conversation: conversation, open: wrapUpOpen) {
                             withAnimation(Theme.Motion.state) {
@@ -866,7 +896,9 @@ struct AssistantActionBar: View {
                         }
                     }
                     // The progress summary, last, so the row's places never move for it (#25535).
-                    if entries.contains(.summary) { entry(.summary, count: content.count(.summary), new: SummaryCard.isNew(content.summary)) }
+                    if entries.contains(.summary) {
+                        entry(.summary, count: content.number(.summary), quiet: content.quiet(.summary), new: SummaryCard.isNew(content.summary))
+                    }
                     // A Mac the model operates (the screen-share module's pill), as the entries.
                     ForEach(Modules.registry.views(at: .chatFooter).filter { $0.shows(.init(activity: computer)) }) {
                         $0.view(.init(activity: computer)).background(Theme.pageBackground, in: .capsule)
@@ -971,7 +1003,13 @@ struct AssistantActionBar: View {
         let asks = (key.map { model.interactions(for: $0) } ?? [])
             .filter { !isMain || Supervision.directUserRequest($0) }
             .sorted { ($0.createdAt ?? .distantPast) < ($1.createdAt ?? .distantPast) }
-        var content = ActionTrayContent(entries, asks: asks.map { .init(id: $0.id, title: $0.askLine(includeToolName: false) ?? $0.title) })
+        // In Progress as the hub's tray says it (#27118, the web's since #26144): its rows, groups and number; none from a
+        // hub without trays
+        let tray = ConversationTrays.running(entries, tray: store.trays[conversation], parent: { todosByID[$0]?.partOf })
+        var content = ActionTrayContent(tray?.entries ?? entries,
+                                        asks: asks.map { .init(id: $0.id, title: $0.askLine(includeToolName: false) ?? $0.title) })
+        content.runningNumber = tray?.count
+        content.runningRoots = tray?.roots
         if includeVerificationBatch, model.api != nil {
             content.verificationBatch = AcceptAllVerifications.request(conversation: conversation, main: model.assistantMain?.sessionID,
                 group: group, rows: content.verify, todos: todosByID, interactions: interactions)
@@ -1002,12 +1040,13 @@ struct AssistantActionBar: View {
 
     /// `new`: Summary's card still needs the owner's look (`needs_look`, #24076): a purple ring inside the capsule and a
     /// dot after its number, nothing breathing; VoiceOver says New.
-    private func entry(_ tray: ActionTray, count: Int, new: Bool = false) -> some View {
+    /// `count`: the number it shows, nil for none (In Progress from a hub without trays); `quiet`: nothing in it (or, with
+    /// no number, nothing of it at work), its mark faded.
+    private func entry(_ tray: ActionTray, count: Int?, quiet: Bool, new: Bool = false) -> some View {
         let selected = open == tray
         // As the web's entries (#24551; #26826, the owner's 7a): the open one is the segmented control's raised segment,
         // each leads with its mark (faded while empty), and what waits on the owner or runs is in the ink. Needs You stands
         // out by its blue mark and its count, on the same fill as the rest (it was the only blue capsule, #16165).
-        let quiet = count == 0
         let look: DockCapsule.Look = selected ? .selected : (!quiet && (tray == .needsYou || tray == .running) ? .active : .plain)
         return Button {
             Haptics.tap()
@@ -1016,7 +1055,7 @@ struct AssistantActionBar: View {
             HStack(spacing: Theme.Space.xs) {
                 ActionBarEntryMark(kind: Self.mark(tray), quiet: quiet)
                 Text(tray.title)
-                if let text = CountBadge.text(count) {
+                if let text = count.flatMap({ CountBadge.text($0) }) {
                     Text(text).monospacedDigit()
                         .font(tray == .needsYou ? Theme.Font.captionStrong : Theme.Font.captionMedium)
                         .foregroundStyle(tray == .needsYou ? AnyShapeStyle(AgentState.needsYou.tone.text) : AnyShapeStyle(.secondary))
@@ -1061,7 +1100,7 @@ struct AssistantActionBar: View {
     @ViewBuilder private func trayHeader(_ title: String, tray: ActionTray, content: ActionTrayContent) -> some View {
         // The count uses the quiet ink that still reads at 4.5:1 (#25573).
         let heading = (Text(title).foregroundStyle(.primary)
-            + Text(CountBadge.text(content.count(tray)).map { " · \($0)" } ?? "").foregroundStyle(Theme.Reply.secondaryInk))
+            + Text(content.number(tray).flatMap { CountBadge.text($0) }.map { " · \($0)" } ?? "").foregroundStyle(Theme.Reply.secondaryInk))
             .font(Theme.Font.sectionHeader).monospacedDigit().lineLimit(1)
             .accessibilityAddTraits(.isHeader)
             .accessibilityIdentifier("action-tray.title")
