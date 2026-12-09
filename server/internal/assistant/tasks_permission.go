@@ -75,7 +75,7 @@ func (s *Service) setPlanThen(ctx context.Context, machine string, params map[st
 	if then == "" {
 		then = s.taskPermission(ctx, machine, nil)
 	}
-	if then = dispatchcap.PlanThenAfterApproval(cap, then); then != "" {
+	if then = dispatchcap.PlanThenAfterApproval(capability, then); then != "" {
 		params["plan_then"] = then
 	}
 }
