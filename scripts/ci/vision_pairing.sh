@@ -89,12 +89,83 @@ vision_journey() {
   done
 }
 
+publish_vision_html_evidence() {
+  local source_dir="$1" dest_dir="$2" suite
+  mkdir -p "$dest_dir"
+  shift 2
+  for suite in "$@"; do
+    [ -s "$source_dir/$suite.log" ] || { echo "Missing HTML test log: $suite" >&2; return 1; }
+    [ -d "$source_dir/$suite.xcresult" ] || { echo "Missing HTML test result bundle: $suite" >&2; return 1; }
+    cp "$source_dir/$suite.log" "$dest_dir/$suite.log" || return 1
+    cp -R "$source_dir/$suite.xcresult" "$dest_dir/$suite.xcresult" || return 1
+  done
+}
+
+vision_html_security() (
+  set -euo pipefail
+  local html_xcode=("${XCODE[@]}" -scheme PersonaVision -derivedDataPath "$OUTPUT/vision"
+    -disableAutomaticPackageResolution "${TEST_SIGNING[@]}")
+  local evidence="$OUTPUT/html-security"
+  local failure_dir="$DIAGNOSTICS/html-security-failure"
+  local sim_name="$SIM_NAME html-security"
+  local device_id='' started
+  mkdir -p "$evidence"
+  started=$(date +%s)
+  release_html_security() {
+    local status=$?
+    trap - EXIT
+    set +e
+    if [ "$status" -ne 0 ]; then
+      mkdir -p "$failure_dir"
+      for item in "$evidence"/html-*.log "$evidence"/html-*.xcresult; do
+        [ -e "$item" ] && [ ! -L "$item" ] || continue
+        cp -R "$item" "$failure_dir/" 2>/dev/null || true
+      done
+      python3 "$CI_ROOT/scripts/ci/vision_pairing_failure.py" "$evidence" "$failure_dir" \
+        "$device_id" "$started" "$status" || echo "Vision HTML security diagnostic collection incomplete" >&2
+    fi
+    cleanup_device "$device_id" "$sim_name" 1
+    exit "$status"
+  }
+  trap release_html_security EXIT
+  ci_run "Build Vision Pro HTML security tests" 1200 "${html_xcode[@]}" \
+    -destination 'generic/platform=visionOS Simulator' ARCHS="$(uname -m)" ONLY_ACTIVE_ARCH=YES build-for-testing
+  ci_run "Create html-security simulator" 120 xcrun simctl create "$sim_name" "$vision_device" "$vision_runtime" > "$evidence/device.log"
+  device_id=$(simulator_udid "$evidence/device.log")
+  ci_run "Boot html-security simulator" 120 xcrun simctl boot "$device_id"
+  ci_run "Wait for html-security simulator" 600 xcrun simctl bootstatus "$device_id" -b
+  ci_run "Test visionOS HTML safety gate" 300 "${html_xcode[@]}" \
+    -destination "id=$device_id" -parallel-testing-enabled NO \
+    -only-testing:PersonaVisionTests/AssistantHTMLSafetyTests \
+    -resultBundlePath "$evidence/html-safety.xcresult" test-without-building \
+    2>&1 | tee "$evidence/html-safety.log"
+  ci_run "Verify visionOS HTML safety gate executed" 120 python3 "$CI_ROOT/scripts/ci/apple_result.py" \
+    "$evidence/html-safety.xcresult" AssistantHTMLSafetyTests
+  ci_run "Test visionOS HTML card sandbox" 600 "${html_xcode[@]}" \
+    -destination "id=$device_id" -parallel-testing-enabled NO \
+    -only-testing:PersonaVisionTests/AssistantHTMLCardTests \
+    -resultBundlePath "$evidence/html-card.xcresult" test-without-building \
+    2>&1 | tee "$evidence/html-card.log"
+  ci_run "Verify visionOS HTML card sandbox executed" 120 python3 "$CI_ROOT/scripts/ci/apple_result.py" \
+    "$evidence/html-card.xcresult" AssistantHTMLCardTests
+  ci_run "Test visionOS bounded HTML security" 600 "${html_xcode[@]}" \
+    -destination "id=$device_id" -parallel-testing-enabled NO \
+    -only-testing:PersonaVisionTests/AssistantHTMLSecurityTests \
+    "-skip-testing:PersonaVisionTests/AssistantHTMLSecurityTests/aRealInfiniteLoopCanBeDiscardedWithoutBlockingANewCard()" \
+    -resultBundlePath "$evidence/html-security.xcresult" test-without-building \
+    2>&1 | tee "$evidence/html-security.log"
+  ci_run "Verify visionOS bounded HTML security executed" 120 python3 "$CI_ROOT/scripts/ci/apple_result.py" \
+    "$evidence/html-security.xcresult" AssistantHTMLSecurityTests
+  publish_vision_html_evidence "$evidence" "$DIAGNOSTICS/html-security" html-safety html-card html-security
+)
+
 vision_pairing() {
   case "${1:-${PERSONA_VISION_JOURNEY:-pairing}}" in
     pairing) vision_journey pairing PairingReconnectTests PairAndReconnect MOCK_RESTART \
                pairing paired restart-reconnected cold-reconnected ;;
     navigation) vision_journey navigation NavigationTests AssistantAndAgents '' \
                   assistant-main agents-list agent-chat assistant-returned ;;
+    html-security) vision_html_security ;;
     *) echo "Unknown vision journey" >&2; return 2 ;;
   esac
 }

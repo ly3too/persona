@@ -239,11 +239,101 @@ ci_run() {
         selector = workflow.get('on', workflow.get(True))['workflow_dispatch']['inputs']['vision_journey']
         self.assertEqual(selector['default'], 'pairing')
         self.assertIn('navigation', selector['options'])
+        self.assertIn('html-security', selector['options'])
         self.assertEqual(workflow['jobs']['vision']['env']['PERSONA_VISION_JOURNEY'],
                          "${{ inputs.vision_journey || 'pairing' }}")
         for suffix in ('/vision-demo.png', '/${{ env.PERSONA_VISION_JOURNEY }}/'):
             self.assertTrue(any(upload['path'].endswith(suffix) and upload['if-no-files-found'] == 'error'
                                 for upload in uploads))
+
+    def test_vision_html_security_journey_runs_three_suites_verifies_results_and_publishes_evidence(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            out = root / 'owned'
+            out.mkdir()
+            diagnostics = root / 'diagnostics'
+            shell = """
+set -euo pipefail
+source "$1/scripts/ci/vision_pairing.sh"
+CI_ROOT="$1"; OUTPUT="$2"; DIAGNOSTICS="$3"
+SIM_NAME="fixture" vision_device=fixture vision_runtime=fixture
+XCODE=(xcodebuild) TEST_SIGNING=(CODE_SIGNING_ALLOWED=YES)
+ci_run() {
+  local label="$1"; shift 2
+  printf '%s\\n' "$label :: $*" >> "$OUTPUT/calls.log"
+  case "$label" in
+    "Create html-security simulator")
+      echo "11111111-1111-4111-8111-111111111111"
+      ;;
+    "Test visionOS HTML safety gate")
+      mkdir -p "$OUTPUT/html-security/html-safety.xcresult/Data"
+      echo "safety passed"
+      ;;
+    "Test visionOS HTML card sandbox")
+      mkdir -p "$OUTPUT/html-security/html-card.xcresult/Data"
+      echo "card passed"
+      ;;
+    "Test visionOS bounded HTML security")
+      mkdir -p "$OUTPUT/html-security/html-security.xcresult/Data"
+      echo "security passed"
+      ;;
+  esac
+}
+simulator_udid() { cat "$1"; }
+cleanup_device() { touch "$OUTPUT/cleaned"; }
+vision_pairing html-security
+"""
+            subprocess.run(['bash', '-c', shell, '--', str(ROOT), str(out), str(diagnostics)], check=True)
+            calls = (out / 'calls.log').read_text()
+            self.assertIn('Build Vision Pro HTML security tests', calls)
+            self.assertIn('-only-testing:PersonaVisionTests/AssistantHTMLSafetyTests', calls)
+            self.assertIn('-only-testing:PersonaVisionTests/AssistantHTMLCardTests', calls)
+            self.assertIn('-only-testing:PersonaVisionTests/AssistantHTMLSecurityTests', calls)
+            self.assertIn('-skip-testing:PersonaVisionTests/AssistantHTMLSecurityTests/aRealInfiniteLoopCanBeDiscardedWithoutBlockingANewCard()', calls)
+            for suite in ('AssistantHTMLSafetyTests', 'AssistantHTMLCardTests', 'AssistantHTMLSecurityTests'):
+                self.assertIn(f'apple_result.py {out}/html-security/', calls)
+                self.assertIn(suite, calls)
+            self.assertTrue((out / 'cleaned').exists())
+            for name in ('html-safety', 'html-card', 'html-security'):
+                self.assertTrue((diagnostics / 'html-security' / f'{name}.log').is_file())
+                self.assertTrue((diagnostics / 'html-security' / f'{name}.xcresult').is_dir())
+
+    def test_vision_html_security_failure_retains_evidence_and_cleans_up(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            out = root / 'owned'
+            out.mkdir()
+            diagnostics = root / 'diagnostics'
+            shell = """
+set -euo pipefail
+source "$1/scripts/ci/vision_pairing.sh"
+CI_ROOT="$1"; OUTPUT="$2"; DIAGNOSTICS="$3"
+SIM_NAME="fixture" vision_device=fixture vision_runtime=fixture
+XCODE=(xcodebuild) TEST_SIGNING=(CODE_SIGNING_ALLOWED=YES)
+ci_run() {
+  local label="$1"; shift 2
+  case "$label" in
+    "Create html-security simulator") echo "synthetic-device" ;;
+    "Test visionOS HTML safety gate")
+      mkdir -p "$OUTPUT/html-security/html-safety.xcresult/Data"
+      echo "safety passed" ;;
+    "Test visionOS HTML card sandbox")
+      mkdir -p "$OUTPUT/html-security/html-card.xcresult/Data"
+      echo "card failed"
+      return 65 ;;
+  esac
+}
+simulator_udid() { cat "$1"; }
+cleanup_device() { test -s "$DIAGNOSTICS/html-security-failure/collection.json" && touch "$OUTPUT/cleaned"; }
+vision_pairing html-security
+"""
+            proc = subprocess.run(['bash', '-c', shell, '--', str(ROOT), str(out), str(diagnostics)],
+                                  capture_output=True, text=True)
+            self.assertEqual(proc.returncode, 65, proc.stderr)
+            self.assertTrue((out / 'cleaned').exists(), proc.stderr)
+            self.assertTrue((diagnostics / 'html-security-failure/html-card.log').is_file())
+            self.assertTrue((diagnostics / 'html-security-failure/html-card.xcresult').is_dir())
+            self.assertTrue((diagnostics / 'html-security-failure/collection.json').is_file())
 
     def test_pairing_artifact_requires_four_frames_and_excludes_fixture_files(self):
         with tempfile.TemporaryDirectory() as directory:

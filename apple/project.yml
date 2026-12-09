@@ -772,6 +772,22 @@ targets:
         GENERATE_INFOPLIST_FILE: YES
         TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Persona.app/Persona"
         BUNDLE_LOADER: "$(TEST_HOST)"
+  PersonaVisionTests:
+    type: bundle.unit-test
+    platform: visionOS
+    sources:
+      - path: PersonaTests/AssistantHTMLCardTests.swift
+      - path: PersonaTests/AssistantHTMLSecurityTests.swift
+      - path: PersonaTests/AssistantHTMLSafetyTests.swift
+    dependencies:
+      - target: PersonaVision
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(PERSONA_BUNDLE_ID).visiontests
+        SWIFT_DEFAULT_ACTOR_ISOLATION: nonisolated
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Persona.app/Persona"
+        BUNDLE_LOADER: "$(TEST_HOST)"
   # A separate test-only SwiftUI process for the shared About row's real accessibility tree (#11150).
   # Neither target is embedded in or linked to Persona; its host has no Hub, route or production dependency.
   AboutVersionAccessibilityHost:
@@ -892,10 +908,11 @@ schemes:
     build:
       targets:
         PersonaVision: all
+        PersonaVisionTests: [test]
         PersonaVisionUITests: [test]
     run:
       config: Debug
     test:
-      targets: [PersonaVisionUITests]
+      targets: [PersonaVisionTests, PersonaVisionUITests]
       language: en
       region: US

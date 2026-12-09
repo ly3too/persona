@@ -16,9 +16,9 @@ on:
         default: ios
         required: true
       vision_journey:
-        description: UI test to run after the vision lane's demo smoke
+        description: Vision test journey to run after the vision lane's demo smoke
         type: choice
-        options: [pairing, navigation]
+        options: [pairing, navigation, html-security]
         default: pairing
 permissions:
   contents: read

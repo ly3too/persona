@@ -114,3 +114,56 @@ xcrun simctl io <udid> screenshot vision.png
   The iOS lane does not build `PersonaVision`. Run the `vision` lane as well: an iOS-only member or import
   (`#if os(iOS)`, a package only the iPhone app links, such as `PersonaCore`) used from shared code breaks it (#10294).
 - On the visionOS simulator, `launch` after `simctl terminate` often shows no window (the process is there, the scene is not created): `simctl shutdown` and then `boot` first.
+
+## HTML card security acceptance
+
+`PersonaVisionTests` is a focused hosted unit-test bundle for `PersonaVision`. It reuses
+`AssistantHTMLCardTests` and `AssistantHTMLSecurityTests`, and shares
+`AssistantHTMLSafetyTests` with the iOS test bundle. It does not include the rest of the iOS-only tests.
+The production visionOS execution gate (`AssistantHTMLSafety.executionVerified`) stays closed (`false`):
+building and running these tests is Stage 1 acceptance evidence, not an automatic enablement of HTML execution on Vision Pro.
+
+### Hosted CI (pinned Xcode 26.0.1 / visionOS 26.0)
+
+In [Apple CI](../../.github/workflows/apple-test.yml), dispatch `lane=vision` with `vision_journey=html-security`.
+After the demo smoke, `scripts/ci/vision_pairing.sh` builds `PersonaVision` and `PersonaVisionTests` for testing,
+boots a fresh Vision Pro simulator, runs `AssistantHTMLSafetyTests`, `AssistantHTMLCardTests`, and the bounded
+`AssistantHTMLSecurityTests` suite (skipping the opt-in destructive infinite-loop probe just like the iOS lane),
+verifies every `.xcresult` bundle via `scripts/ci/apple_result.py` (zero failures, zero skips), and publishes the
+logs and result bundles in the `persona-vision-html-security` artifact.
+
+### Local run
+
+From the repository root, run the full smoke + hosted HTML security journey against a local visionOS runtime:
+
+```bash
+PATH="$(brew --prefix rustup)/bin:$PATH" PERSONA_VISION_RUNTIME_VERSION=27.2 \
+  PERSONA_VISION_JOURNEY=html-security scripts/ci/apple.sh vision
+```
+
+To compile the app and test bundle only without starting a simulator:
+
+```bash
+eval "$(python3 scripts/persona_config.py env)"
+python3 scripts/persona_config.py xcconfig
+(cd apple && xcodegen generate)
+xcodebuild -project apple/Persona.xcodeproj -scheme PersonaVision \
+  -destination 'generic/platform=visionOS Simulator' -configuration Debug \
+  -jobs 4 -derivedDataPath /tmp/persona-vision-html-tests \
+  CODE_SIGNING_ALLOWED=NO build-for-testing
+```
+
+Use a private DerivedData directory, not an automated sync job's directory. `build-for-testing` only
+compiles; it does not run the probes, launch a simulator, or verify signed entitlements.
+
+### Stage 1 vs Stage 2 gate boundary
+
+- Stage 1 (this target and CI journey) runs both shared sandbox suites against a real `WKWebView` on visionOS 26.0,
+  including the unsandboxed controls, while keeping `AssistantHTMLSafety.executionVerified == false`.
+- The real infinite-loop probe (`aRealInfiniteLoopCanBeDiscardedWithoutBlockingANewCard`) stays disabled by default.
+  Its `PERSONA_HTML_DESTRUCTIVE_WATCHDOG_SECONDS=30` opt-in is only an acknowledgement, not a watchdog; never opt it
+  into the normal `PersonaVision` scheme or run it unguarded on a user's headset.
+- Stage 2 (enabling `AssistantHTMLSafety.executionVerified` on visionOS) requires a separate PR with explicit security
+  review after recording real simulator/device results, updating both
+  `test_html_acceptance_keeps_vision_execution_gate_closed` in `apple/PersonaTests/test_persona_only.py`
+  and `executionRequiresPlatformAcceptance` in `apple/PersonaTests/AssistantHTMLSafetyTests.swift`.
