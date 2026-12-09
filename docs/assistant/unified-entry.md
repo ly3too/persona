@@ -193,7 +193,7 @@ rule below. Native clients keep their existing two-entry presentation until they
     takes precedence and puts the task in Needs you.
   - The shared examples in `spec/fixtures/entries` cover each client's placement (`web_review`, which Apple replays
     too since #27118; before it Apple moved a review to Needs you at one hour, or when the hub omitted `pending_since`).
-- **Parked** (web, #9325; Apple since #27118, zh 等待中, ja 待機中): explicit supervisor holds and ready review/merge waits share one peer group. A fresh,
+- **Parked** (web, #9325; Apple since #27118; the To-dos page's Waiting): explicit supervisor holds and ready review/merge waits share one peer group. A fresh,
   matching open non-draft PR with nothing active or awaiting the owner keeps the existing `pr_open` rule, now displayed
   inside Parked. Generic person-reply holds do not become merge waits. The To-dos status list and All board use the
   same classification. Multiple PRs keep their own links/blockers but the task has one row and count. Overdue holds stay
