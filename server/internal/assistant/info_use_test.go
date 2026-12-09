@@ -244,7 +244,7 @@ func TestAgentSendPrivacyClassification(t *testing.T) {
 		text       string
 		categories string
 	}{
-		{"technical token usage", "请减少 token 消耗。更新技能说明并提交代码，先不要跑评测。", `{"categories":[]}`},
+		{"technical token usage", "qa: 减少 token 用量并更新说明。", `{"categories":[]}`},
 		{"project budget", "Keep API costs under $20 for the project evaluation. Update the config and leave the run paused.", `{"categories":[]}`},
 		{"personal finance with token usage", "Reduce token usage. The API charged $20 to my personal credit card and I cannot pay the bill.", `{"categories":["finance"]}`},
 		{"health with token usage", "Keep token usage low. I was diagnosed with diabetes last week.", `{"categories":["health"]}`},

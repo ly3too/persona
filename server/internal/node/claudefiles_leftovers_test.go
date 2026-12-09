@@ -18,7 +18,7 @@ func writeRegistration(t testing.TB, sessions string, pid int, procStart string)
 	if err := os.MkdirAll(sessions, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	body := fmt.Sprintf(`{"pid":%d,"sessionId":"0bd545f1-681d-4d98-bf5a-%012d","cwd":"/work/app","procStart":%q,"kind":"interactive",`+
+	body := fmt.Sprintf(`{"pid":%d,"sessionId":"0a000000-0000-4000-8000-%012d","cwd":"/work/app","procStart":%q,"kind":"interactive",`+
 		`"entrypoint":"cli","status":"idle"}`, pid, pid, procStart)
 	path := filepath.Join(sessions, fmt.Sprintf("%d.json", pid))
 	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {

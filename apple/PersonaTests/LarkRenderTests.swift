@@ -152,10 +152,10 @@ struct LarkRenderTests {
 
     @Test func systemTemplateHolders() throws {
         let p = try parts("""
-        [{"kind":"text","text":"刘森 创建了话题群","metadata":{"system":true,"systemTemplate":"{from_user} 创建了话题群","systemHolders":[{"key":"from_user","text":"刘森"}]}}]
+        [{"kind":"text","text":"示例成员甲 创建了话题群","metadata":{"system":true,"systemTemplate":"{from_user} 创建了话题群","systemHolders":[{"key":"from_user","text":"示例成员甲"}]}}]
         """)[0]
         let texts = LarkSystemText.runs(p).compactMap { if case .text(let s, _) = $0 { s } else { nil } }
-        #expect(texts == ["刘森", " 创建了话题群"])
+        #expect(texts == ["示例成员甲", " 创建了话题群"])
     }
 
     @Test func colorsAndFormatting() {

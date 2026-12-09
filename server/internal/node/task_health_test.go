@@ -17,7 +17,7 @@ import (
 func TestTaskHealthPreparationClassifiesOutboundGates(t *testing.T) {
 	for _, manager := range []string{"", "m-ab12"} {
 		t.Run(identity.HealthDirName(manager), func(t *testing.T) {
-			const thread = "019a1930-7e92-7073-9bb8-d2ad3126f329"
+			const thread = "01a10000-0000-7000-8000-000000000329"
 			addrFile := fakeCodexHome(t, thread)
 			r := newSpaceRig(t, sendAllowed)
 			r.n.home = t.TempDir()

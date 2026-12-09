@@ -38,7 +38,7 @@ func newFanoutTestService(t *testing.T, st Store, f *fakeHub, ids ...string) (*S
 		f = newFakeHub().withMachine()
 	}
 	q := newFakeHub() // newQuietServiceOn's hub, with no model server: its accept loop would hold a bubble's clock
-	q.sessions["box"], q.settings, q.ownModels = nil, &Settings{Timezone: "Asia/Shanghai"}, true
+	q.sessions["box"], q.settings, q.ownModels = nil, &Settings{Timezone: "Etc/GMT-8"}, true
 	s := newQuietServiceOnHub(t, q, st, shortSuperviseTimings, Options{})
 	s.hub = f
 	ctx, cancel := context.WithCancel(context.Background())

@@ -599,7 +599,7 @@ func TestGateProxyHealthNewCodexConversationGoesOnceAfterTheCard(t *testing.T) {
 		spare bool
 	}{{"a new conversation", false}, {"the warm spare handed to one", true}} {
 		t.Run(tc.name, func(t *testing.T) {
-			const thread = "019a1930-7e92-7073-9bb8-d2ad3126f329"
+			const thread = "01a10000-0000-7000-8000-000000000329"
 			addrFile := fakeCodexHome(t, thread)
 			r := newSpaceRig(t, sendAllowed)
 			cwd := filepath.Join(r.state, identity.SpaceHealth)
@@ -662,7 +662,7 @@ func TestGateProxyHealthNamingNamesEveryAddress(t *testing.T) {
 	r.addGate(second)
 	cwd := filepath.Join(r.state, identity.SpaceHealth)
 	env, name := r.processNamed(cwd)
-	const thread = "019a1930-7e92-7073-9bb8-d2ad3126f330"
+	const thread = "01a10000-0000-7000-8000-000000000330"
 	name(thread)
 	for i, g := range []struct{ command, baseEnv, token string }{{"ex", "EXAMPLE_BASE", "test-token"}, {"ex2", "EXAMPLE2_BASE", "test-token-2"}} {
 		base, ok := envOf(env, g.baseEnv)

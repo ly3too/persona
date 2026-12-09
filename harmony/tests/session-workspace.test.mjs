@@ -414,7 +414,7 @@ test('each reachable breadcrumb keeps its own path, including the session direct
   ]);
   const sub=folderCrumbs(session+'/Sources',root,session+'/');
   assert.deepEqual(flags(sub).slice(-2),[[session,false,false,true],[session+'/Sources',false,true,false]]);
-  assert.equal(folderCrumbs('/Users/meal/code',root,session).some(c=>c.home||c.session),false);
+  assert.equal(folderCrumbs('/Users/me2/code',root,session).some(c=>c.home||c.session),false);
   assert.deepEqual(flags(folderCrumbs('C:\\Users\\me\\repo\\src','C:\\Users\\me','c:\\Users\\me\\Repo'))[1],['C:\\Users\\me\\repo',false,false,true]);
   assert.deepEqual(flags(folderCrumbs('\\\\host\\share\\code','','\\\\host\\share'))[0],['\\\\host\\share',false,false,true]);
   assert.equal(folderCrumbs('/etc','',session)[0].home,false);

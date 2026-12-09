@@ -33,7 +33,7 @@ func liveSessionID(t *testing.T, n *Node, pid int) string {
 // modification time is.
 func TestLiveClaudesReadsAQuietFileOnce(t *testing.T) {
 	n, _, home := herdrNode(t)
-	const a, b = "0bd545f1-681d-4d98-bf5a-eb7c1251a0f0", "2e2f25fd-6a4c-4ebb-8615-788af4aaa7e2" // the same length
+	const a, b = "0a000000-0000-4000-8000-0000000000a1", "2b000000-0000-4000-8000-0000000000b2" // the same length
 	pid := os.Getpid()
 	old := time.Now().Add(-time.Hour).Truncate(time.Second)
 	claudeFileAt(t, home, pid, a, old)
@@ -59,7 +59,7 @@ func TestLiveClaudesReadsAQuietFileOnce(t *testing.T) {
 // within one tick of the file system's clock, of the same size (busy → idle), would otherwise go unseen.
 func TestLiveClaudesRereadsAFileWrittenJustNow(t *testing.T) {
 	n, _, home := herdrNode(t)
-	const a, b = "0bd545f1-681d-4d98-bf5a-eb7c1251a0f0", "2e2f25fd-6a4c-4ebb-8615-788af4aaa7e2"
+	const a, b = "0a000000-0000-4000-8000-0000000000a1", "2b000000-0000-4000-8000-0000000000b2"
 	pid := os.Getpid()
 	now := time.Now()
 	claudeFileAt(t, home, pid, a, now)
@@ -77,8 +77,8 @@ func TestLiveClaudesRereadsAFileWrittenJustNow(t *testing.T) {
 func TestLiveClaudesForgetsRemovedAndDeadFiles(t *testing.T) {
 	n, _, home := herdrNode(t)
 	old := time.Now().Add(-time.Hour)
-	path := claudeFileAt(t, home, os.Getpid(), "0bd545f1-681d-4d98-bf5a-eb7c1251a0f0", old)
-	claudeFileAt(t, home, deadPID, "2e2f25fd-6a4c-4ebb-8615-788af4aaa7e2", old) // no such process
+	path := claudeFileAt(t, home, os.Getpid(), "0a000000-0000-4000-8000-0000000000a1", old)
+	claudeFileAt(t, home, deadPID, "2b000000-0000-4000-8000-0000000000b2", old) // no such process
 	if got := len(n.liveClaudes()); got != 1 {
 		t.Fatalf("%d live claudes, want 1 (the dead one's file does not count)", got)
 	}

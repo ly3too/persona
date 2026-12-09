@@ -34,16 +34,16 @@ func TestSettingsAndTheProfile(t *testing.T) {
 	}
 	notes := "我自己写的"
 	setSettings(t, s, func(v *Settings) {
-		v.MachineID, v.Main, v.Notes, v.Timezone = "gone", "main-1", &notes, "Asia/Shanghai"
+		v.MachineID, v.Main, v.Notes, v.Timezone = "gone", "main-1", &notes, "Etc/GMT-8"
 		v.Former = []FormerMain{{MachineID: "box", SessionID: "old-1"}}
 	})
-	if v := s.settings(ctx); v.MachineID != "server" || s.notes(ctx) != notes || s.location(ctx).String() != "Asia/Shanghai" {
+	if v := s.settings(ctx); v.MachineID != "server" || s.notes(ctx) != notes || s.location(ctx).String() != "Etc/GMT-8" {
 		t.Fatalf("saved: %+v", v)
 	}
 	s.publish(ctx)
 	p := f.lastSnapshot().Profile
 	want := []SessionRef{{MachineID: "server", SessionID: "main-1"}, {MachineID: "box", SessionID: "old-1"}}
-	if p == nil || p.MachineID != "server" || p.Main != "main-1" || p.Launcher != "hub-l" || p.Timezone != "Asia/Shanghai" ||
+	if p == nil || p.MachineID != "server" || p.Main != "main-1" || p.Launcher != "hub-l" || p.Timezone != "Etc/GMT-8" ||
 		!slices.Equal(p.Keep, want) {
 		t.Fatalf("profile: %+v", p)
 	}
@@ -72,15 +72,15 @@ func TestPutSettings(t *testing.T) {
 			t.Fatalf("%s: %d %v", bad, code, out)
 		}
 	}
-	code, out := put(`{"launcher":"codex-l","timezone":"Asia/Shanghai","main":"m1","main_tasks_quiet":false,"approval_mirror_main":false,"memory_entity_non_main":true,"memory_applicability":true,"memory_handoff_standing":true,"notes":"关于我"}`)
-	if code != http.StatusOK || out["launcher"] != "codex-l" || out["timezone"] != "Asia/Shanghai" || out["main"] != "m1" ||
+	code, out := put(`{"launcher":"codex-l","timezone":"Etc/GMT-8","main":"m1","main_tasks_quiet":false,"approval_mirror_main":false,"memory_entity_non_main":true,"memory_applicability":true,"memory_handoff_standing":true,"notes":"关于我"}`)
+	if code != http.StatusOK || out["launcher"] != "codex-l" || out["timezone"] != "Etc/GMT-8" || out["main"] != "m1" ||
 		out["main_tasks_quiet"] != false || out["approval_mirror_main"] != false || out["memory_entity_non_main"] != true || out["memory_applicability"] != true || out["memory_handoff_standing"] != true || out["notes_effective"] != "关于我" || out["cwd"] != "/home/me/.persona/assistant" {
 		t.Fatalf("PUT: %d %v", code, out)
 	}
 	if r := modelRecordOf(t, s, "assistant"); r.Binding.Provider != "launcher.codex-l" {
 		t.Fatalf("模型配置 › 主对话: %+v", r)
 	}
-	if p := f.lastSnapshot().Profile; p == nil || p.Main != "m1" || p.Timezone != "Asia/Shanghai" {
+	if p := f.lastSnapshot().Profile; p == nil || p.Main != "m1" || p.Timezone != "Etc/GMT-8" {
 		t.Fatalf("the hub is told: %+v", p)
 	}
 	if code, out := put(`{}`); code != http.StatusOK || out["main_background_folded"] != true {
@@ -153,14 +153,14 @@ func TestPickedTimezoneStays(t *testing.T) {
 		body, zone string
 		picked     any // the answer's timezone_picked (nil: not there)
 	}{
-		{`{"timezone":"America/New_York"}`, "America/New_York", nil},                     // never picked: a device's sync lands
-		{`{"timezone":"Europe/Berlin","timezone_picked":true}`, "Europe/Berlin", true},   // picked on Android
-		{`{"timezone":"America/New_York"}`, "Europe/Berlin", true},                       // an iPhone's sync: kept
-		{`{"notes":"关于我"}`, "Europe/Berlin", true},                                       // another setting: kept
-		{`{"timezone":"Asia/Tokyo","timezone_picked":true}`, "Asia/Tokyo", true},         // another pick lands
-		{`{"timezone_picked":true}`, "Asia/Tokyo", true},                                 // a pick without a zone keeps it
-		{`{"timezone":"Asia/Shanghai","timezone_picked":false}`, "Asia/Shanghai", false}, // Match phone again
-		{`{"timezone":"America/New_York"}`, "America/New_York", false},                   // the devices' syncs land again
+		{`{"timezone":"America/New_York"}`, "America/New_York", nil},                   // never picked: a device's sync lands
+		{`{"timezone":"Europe/Berlin","timezone_picked":true}`, "Europe/Berlin", true}, // picked on Android
+		{`{"timezone":"America/New_York"}`, "Europe/Berlin", true},                     // an iPhone's sync: kept
+		{`{"notes":"关于我"}`, "Europe/Berlin", true},                                     // another setting: kept
+		{`{"timezone":"Asia/Tokyo","timezone_picked":true}`, "Asia/Tokyo", true},       // another pick lands
+		{`{"timezone_picked":true}`, "Asia/Tokyo", true},                               // a pick without a zone keeps it
+		{`{"timezone":"Etc/GMT-8","timezone_picked":false}`, "Etc/GMT-8", false},       // Match phone again
+		{`{"timezone":"America/New_York"}`, "America/New_York", false},                 // the devices' syncs land again
 	}
 	for _, st := range steps {
 		out := put(st.body)

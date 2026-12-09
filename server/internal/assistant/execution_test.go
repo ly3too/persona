@@ -435,11 +435,11 @@ func TestReplaceLaunchersMergesIntoOneMultiProtocolChannel(t *testing.T) {
 func TestCatalogHydratesNativeModelsAndAssistantPurpose(t *testing.T) {
 	s, f, _ := modelService(t)
 	ctx := context.Background()
-	f.devices = []Device{{ID: "server", Name: "Mac Studio", Online: true, Reachable: true, ClaudeVersion: "2.1.0"}}
+	f.devices = []Device{{ID: "server", Name: "Test Machine", Online: true, Reachable: true, ClaudeVersion: "2.1.0"}}
 	setSeen := func(ls []proto.Launcher) {
 		s.models().ModelsConfigState().ZshrcMu.Lock()
 		s.models().ModelsConfigState().Zshrc = map[string][]proto.Launcher{"server": ls}
-		s.models().ModelsConfigState().ZshrcSync = map[string]models.LauncherSync{"server": {Machine: "server", Name: "Mac Studio"}}
+		s.models().ModelsConfigState().ZshrcSync = map[string]models.LauncherSync{"server": {Machine: "server", Name: "Test Machine"}}
 		s.models().ModelsConfigState().ZshrcMu.Unlock()
 	}
 	setSeen([]proto.Launcher{

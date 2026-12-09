@@ -221,7 +221,7 @@ func quoteSentence(text string) string {
 // The line above a relayed quote says when and where the owner wrote it in words a person reads: their own clock,
 // the conversation by name, no ids and no tool names (the card audit's P6 K27, #24746).
 func TestRelayedQuoteSaysWhenAndWhereInPlainWords(t *testing.T) {
-	shanghai, err := time.LoadLocation("Asia/Shanghai")
+	utc8, err := time.LoadLocation("Etc/GMT-8")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -233,12 +233,12 @@ func TestRelayedQuoteSaysWhenAndWhereInPlainWords(t *testing.T) {
 		w    quoteWords
 		want string
 	}{
-		{"the main conversation", quoteWords{main: "conv-owner", zone: shanghai}, "（12月5日 19:40，在主对话里说的）"},
-		{"a conversation with a name of its own", quoteWords{titles: map[string]shownTitle{"conv-owner": {title: "1205 | 研究 | 导出"}}, zone: shanghai},
+		{"the main conversation", quoteWords{main: "conv-owner", zone: utc8}, "（12月5日 19:40，在主对话里说的）"},
+		{"a conversation with a name of its own", quoteWords{titles: map[string]shownTitle{"conv-owner": {title: "1205 | 研究 | 导出"}}, zone: utc8},
 			"（12月5日 19:40，在「1205 | 研究 | 导出」里说的）"},
-		{"no name for it: the place goes unsaid rather than as an id", quoteWords{zone: shanghai}, "（12月5日 19:40）"},
-		{"the owner reads English", quoteWords{main: "conv-owner", zone: shanghai, lang: "English"}, "(December 5, 19:40, said in the main chat)"},
-		{"the owner reads Japanese", quoteWords{main: "conv-owner", zone: shanghai, lang: "日本語"}, "（12月5日 19:40、メインチャットでの発言）"},
+		{"no name for it: the place goes unsaid rather than as an id", quoteWords{zone: utc8}, "（12月5日 19:40）"},
+		{"the owner reads English", quoteWords{main: "conv-owner", zone: utc8, lang: "English"}, "(December 5, 19:40, said in the main chat)"},
+		{"the owner reads Japanese", quoteWords{main: "conv-owner", zone: utc8, lang: "日本語"}, "（12月5日 19:40、メインチャットでの発言）"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			text := relayText(msg, tc.w)

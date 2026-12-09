@@ -318,7 +318,7 @@ test('reading a normal batch does not recopy the unconsumed suffix after each me
 });
 
 test('reserved Health routes keep the paired credentials and use only the Hub’s default manager',async()=>{
-  const requests=[],rcp=globalThis.socketTestKit.rcp, uuid='ed0fe4c5-f936-4419-b24f-b95cee97dc9d',base='/api/v1/assistant/health/intake';
+  const requests=[],rcp=globalThis.socketTestKit.rcp, uuid='ed000000-0000-4000-8000-0000000000d9',base='/api/v1/assistant/health/intake';
   rcp.Request=class {constructor(target,method,headers){Object.assign(this,{target,method,headers});}};
   rcp.createSession=()=>({close(){},async fetch(request){requests.push(request);request.destination(new TextEncoder().encode('{}').buffer);return {statusCode:200,headers:{}};}});
   const client=new HubTransport(new EndpointConfig('https://test.invalid/','fixture','synthetic-health','','manager-a'));

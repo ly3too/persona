@@ -40,8 +40,8 @@ func quietClaudeConfigSession(t *testing.T, config string, pid int, id string) s
 // an invalid pattern, and claude[work] must not scan claudew (or any other sibling matched by that character class).
 func TestLiveClaudesLiteralConfigDir(t *testing.T) {
 	const (
-		id         = "0bd545f1-681d-4d98-bf5a-eb7c1251a0f0"
-		siblingID  = "2e2f25fd-6a4c-4ebb-8615-788af4aaa7e2"
+		id         = "0a000000-0000-4000-8000-0000000000a1"
+		siblingID  = "2b000000-0000-4000-8000-0000000000b2"
 		siblingPID = deadPID // deterministic and not a live process; it must never be deduplicated with the real PID
 	)
 	for _, name := range []string{"claude[work", "claude[work]", "claude-work"} {
@@ -108,7 +108,7 @@ func TestLiveClaudesLiteralConfigDirUnixMetacharacters(t *testing.T) {
 	config := filepath.Join(t.TempDir(), `claude\[work]*?`)
 	t.Setenv("CLAUDE_CONFIG_DIR", config)
 	pid := os.Getpid()
-	const id = "0bd545f1-681d-4d98-bf5a-eb7c1251a0f0"
+	const id = "0a000000-0000-4000-8000-0000000000a1"
 	writeClaudeConfigSession(t, config, pid, id)
 	live := n.liveClaudes()
 	if len(live) != 1 || live[0].pid != pid || live[0].SessionID != id {
@@ -118,7 +118,7 @@ func TestLiveClaudesLiteralConfigDirUnixMetacharacters(t *testing.T) {
 
 // The RPC boundary refuses both resume and send before the fake engine is asked to start a process or type anything.
 func TestRPCRefusesLiteralConfigDirOpenElsewhere(t *testing.T) {
-	const id = "0bd545f1-681d-4d98-bf5a-eb7c1251a0f0"
+	const id = "0a000000-0000-4000-8000-0000000000a1"
 	for _, name := range []string{"claude[work", "claude[work]", "claude-work"} {
 		for _, method := range []string{"session.start", "session.send"} {
 			t.Run(name+"/"+method, func(t *testing.T) {

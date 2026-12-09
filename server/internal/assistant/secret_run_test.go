@@ -24,7 +24,7 @@ import (
 
 const testPassword = "hunter2-SECRET-xyz"
 
-// secretRig is a manager with the fleet on, the assistant's computer "server" and the target "mac" (named "Mac mini"), a node there that answers secret.run, and everything the manager writes, logs or tells kept for a look.
+// secretRig is a manager with the fleet on, the assistant's computer "server" and the target "mac" (named "Test Machine"), a node there that answers secret.run, and everything the manager writes, logs or tells kept for a look.
 type secretRig struct {
 	t   *testing.T
 	s   *Service
@@ -48,7 +48,7 @@ func newSecretRig(t *testing.T, st Store) *secretRig {
 	t.Helper()
 	r := &secretRig{t: t, f: newFakeHub(), mem: newFleetMem()}
 	r.f.sessions["server"], r.f.sessions["mac"] = nil, nil
-	r.f.devices = []Device{{ID: "server", Name: "Server", Online: true, Reachable: true}, {ID: "mac", Name: "Mac mini", Online: true, Reachable: true}}
+	r.f.devices = []Device{{ID: "server", Name: "Server", Online: true, Reachable: true}, {ID: "mac", Name: "Test Machine", Online: true, Reachable: true}}
 	r.f.answerNode(proto.MethodSecretRun, r.node)
 	r.f.answerApp(AppInteractions, assistantwire.InteractionsOwnerAction, func(json.RawMessage) (any, error) {
 		r.mu.Lock()
@@ -58,7 +58,7 @@ func newSecretRig(t *testing.T, st Store) *secretRig {
 	})
 	d := newFleetDevs()
 	d.add("server", "Server")
-	d.add("mac", "Mac mini")
+	d.add("mac", "Test Machine")
 	if st == nil {
 		st = r.mem
 	}
@@ -235,7 +235,7 @@ func (r *secretRig) noLeak(extra string, values ...string) {
 	}
 }
 
-const secretArgs = `{"machine":"Mac mini","purpose":"Install the launch daemon for the backup job",` +
+const secretArgs = `{"machine":"Test Machine","purpose":"Install the launch daemon for the backup job",` +
 	`"commands":["sudo -S -k -p '' launchctl bootstrap system /Library/LaunchDaemons/com.example.backup.plist","echo done && true"]}`
 
 // The whole run: the card says what will run, the user's password reaches the target's node and nothing else, the
@@ -264,11 +264,11 @@ func TestSecretRunRunsWithAPasswordNothingElseSees(t *testing.T) {
 		Commands    []string `json:"commands"`
 	}
 	_ = json.Unmarshal(ix.ToolInput, &input)
-	if input.Machine != "mac" || input.MachineName != "Mac mini" || input.Delivery != "stdin" || len(input.Commands) != 2 ||
+	if input.Machine != "mac" || input.MachineName != "Test Machine" || input.Delivery != "stdin" || len(input.Commands) != 2 ||
 		input.Purpose != "Install the launch daemon for the backup job" {
 		t.Fatalf("tool_input = %s", ix.ToolInput)
 	}
-	for _, want := range []string{"Mac mini", "Install the launch daemon", "\n$ sudo -S -k -p '' launchctl bootstrap system", "\n$ echo done && true"} {
+	for _, want := range []string{"Test Machine", "Install the launch daemon", "\n$ sudo -S -k -p '' launchctl bootstrap system", "\n$ echo done && true"} {
 		if !strings.Contains(ix.Summary, want) {
 			t.Fatalf("summary %q lacks %q", ix.Summary, want)
 		}
@@ -278,7 +278,7 @@ func TestSecretRunRunsWithAPasswordNothingElseSees(t *testing.T) {
 		t.Fatalf("answer: %d %s", w.Code, w.Body)
 	}
 	out, text := r.outcome(done)
-	if out.Status != secretRan || out.Machine != "Mac mini" || len(out.Results) != 2 || !strings.Contains(out.Message, "Ran 2 commands on Mac mini") {
+	if out.Status != secretRan || out.Machine != "Test Machine" || len(out.Results) != 2 || !strings.Contains(out.Message, "Ran 2 commands on Test Machine") {
 		t.Fatalf("outcome = %s", text)
 	}
 	if r0 := out.Results[0]; r0.Command != input.Commands[0] || r0.Output != "" || !r0.OutputWithheld {
@@ -428,7 +428,7 @@ func TestSecretRunDismissAfterTheDeadlineIsExpired(t *testing.T) {
 	})
 	f := newFakeHub()
 	f.sessions["server"], f.sessions["mac"] = nil, nil
-	f.devices = []Device{{ID: "server", Name: "Server", Online: true}, {ID: "mac", Name: "Mac mini", Online: true}}
+	f.devices = []Device{{ID: "server", Name: "Server", Online: true}, {ID: "mac", Name: "Test Machine", Online: true}}
 	f.answerNode(proto.MethodSecretRun, func(string, json.RawMessage) (any, error) { return map[string]any{"ok": true}, nil })
 	s := newTestService(t, f) // no fleet: the card waits for an answer through Action only
 	setSettings(t, s, func(v *Settings) { off := false; v.ToolFolding = &off })
@@ -558,7 +558,7 @@ func TestSecretRunFailures(t *testing.T) {
 	}{
 		"exit": {results: func(p proto.SecretRunParams) []proto.SecretRunResult {
 			return []proto.SecretRunResult{{Command: p.Commands[0]}, {Command: p.Commands[1], ExitCode: 3, Output: "no"}}
-		}, want: []string{"Command 2 of 2 failed on Mac mini (exit code 3)"}},
+		}, want: []string{"Command 2 of 2 failed on Test Machine (exit code 3)"}},
 		"timeout": {results: func(p proto.SecretRunParams) []proto.SecretRunResult {
 			return []proto.SecretRunResult{{Command: p.Commands[0], ExitCode: -1, TimedOut: true}}
 		}, want: []string{"Command 1 of 2", "may still be running", "check its state"}},
@@ -837,9 +837,9 @@ func TestSecretRunRefusesAPasswordTooLong(t *testing.T) {
 // Two computers of the same name, or a name another one has for its id or ssh alias: the card names this one with its id.
 func TestSecretRunNamesTheComputerUnambiguously(t *testing.T) {
 	for name, other := range map[string]Device{
-		"same name":      {ID: "mac2", Name: "MAC MINI", Online: true},
-		"its id":         {ID: "mac mini", Name: "Studio", Online: true},
-		"its ssh alias":  {ID: "studio", Name: "Studio", SSHHost: "mac mini", Online: true},
+		"same name":      {ID: "mac2", Name: "TEST MACHINE", Online: true},
+		"its id":         {ID: "test machine", Name: "Studio", Online: true},
+		"its ssh alias":  {ID: "studio", Name: "Studio", SSHHost: "test machine", Online: true},
 		"no other match": {ID: "studio", Name: "Studio", SSHHost: "studio", Online: true},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -853,9 +853,9 @@ func TestSecretRunNamesTheComputerUnambiguously(t *testing.T) {
 				MachineName string `json:"machine_name"`
 			}
 			_ = json.Unmarshal(ix.ToolInput, &input)
-			want := "Mac mini (mac)"
+			want := "Test Machine (mac)"
 			if name == "no other match" {
-				want = "Mac mini"
+				want = "Test Machine"
 			}
 			if input.MachineName != want || !strings.Contains(ix.Summary, want) {
 				t.Fatalf("machine_name %q, summary %q; want %q", input.MachineName, ix.Summary, want)
@@ -897,7 +897,7 @@ func TestSecretRunCallEndsWithItsConnection(t *testing.T) {
 	r.wantNoRun()
 }
 
-const secretRunEnvArgs = `{"machine":"Mac mini","purpose":"Authenticate the one-off LAN CLI",` +
+const secretRunEnvArgs = `{"machine":"Test Machine","purpose":"Authenticate the one-off LAN CLI",` +
 	`"commands":["printf 'first\\n'","printf 'second\\n'"],"delivery":"env"}`
 
 // secretRunEnvCard accepts either a card or an early tool result. On the untouched base the early result makes the
@@ -1095,7 +1095,7 @@ func TestSecretRunEnvSummaryWarnsInEveryServerLanguage(t *testing.T) {
 func TestSecretRunStdinSummaryHasNoEnvWarning(t *testing.T) {
 	for _, args := range []string{
 		secretArgs,
-		`{"machine":"Mac mini","purpose":"Install the launch daemon for the backup job","commands":["sudo -S -k -p '' true"],"delivery":"stdin"}`,
+		`{"machine":"Test Machine","purpose":"Install the launch daemon for the backup job","commands":["sudo -S -k -p '' true"],"delivery":"stdin"}`,
 	} {
 		r := newSecretRig(t, nil)
 		done := r.call(args)
@@ -1115,7 +1115,7 @@ func TestSecretRunRefusesUnknownDeliveryBeforeCardOrRun(t *testing.T) {
 	for _, delivery := range []string{"environment", "ENV", "env "} {
 		t.Run(delivery, func(t *testing.T) {
 			r := newSecretRig(t, nil)
-			args := `{"machine":"Mac mini","purpose":"One-off authentication","commands":["true"],"delivery":"` + delivery + `"}`
+			args := `{"machine":"Test Machine","purpose":"One-off authentication","commands":["true"],"delivery":"` + delivery + `"}`
 			res := <-r.call(args)
 			text := resultText(res)
 			if !res.IsError || !strings.Contains(text, "delivery") {

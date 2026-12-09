@@ -1204,7 +1204,7 @@ func (s *Service) backfillBriefs(ctx context.Context, tasks []Todo) {
 }
 
 // briefExternalSupervision opens a message sent in the owner's name by an outside supervisor, not typed by the owner.
-// TEMPORARY: matching this text prefix is a stopgap. The lasting fix (to-do todo_f9448c3be5103da6) is for the outside
+// TEMPORARY: matching this text prefix is a stopgap. The lasting fix is for the outside
 // supervisor to send a structured Source{Kind:"supervision"} with the message, and ownerAsked to read that instead.
 const briefExternalSupervision = "<外部督办>" // i18n-ignore: the literal prefix of that message
 

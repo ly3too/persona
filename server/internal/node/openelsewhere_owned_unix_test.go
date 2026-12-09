@@ -49,7 +49,7 @@ func TestClaudeOpenElsewhereOwnsInteractiveTuiDescendant(t *testing.T) {
 	// Through the real sessions scan: a sessions/<child>.json record naming the conversation is the node's own TUI
 	// tree when the bridge pid is excluded as a owned identity, so the warm heal's guard sees no external Claude.
 	n, _, home := herdrNode(t)
-	const id = "0bd545f1-681d-4d98-bf5a-eb7c1251a0f0"
+	const id = "0a000000-0000-4000-8000-0000000000a1"
 	writeClaudeSession(t, home, child, id, "cli")
 	if _, _, ok := n.claudeOpenElsewhereExcept(id, bridge); ok {
 		t.Fatal("the TUI pane Claude's session record was reported as an external Claude despite the bridge ancestry")

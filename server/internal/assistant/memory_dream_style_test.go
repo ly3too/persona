@@ -228,8 +228,8 @@ func TestMemoryDreamStyleThresholdAndWriteBackChatPersonAndCrosswalk(t *testing.
 		t.Fatal(err)
 	}
 	writeDreamStyleCrosswalk(t, env.e.Store, map[string]string{cwSync: cwGW})
-	personID := kb.PersonID("lark", "ou_lin")
-	if err := env.e.Store.PutPerson(&kb.Person{ID: personID, Source: "lark", SourceID: "ou_lin", Name: "林晨"}); err != nil { // i18n-ignore: test fixture
+	personID := kb.PersonID("lark", "ou_contact_b")
+	if err := env.e.Store.PutPerson(&kb.Person{ID: personID, Source: "lark", SourceID: "ou_contact_b", Name: "乙某"}); err != nil { // i18n-ignore: test fixture
 		t.Fatal(err)
 	}
 	mailPersonID := kb.PersonID("mail", "alice@example.com")
@@ -317,9 +317,9 @@ func TestMemoryDreamStyleThresholdAndWriteBackChatPersonAndCrosswalk(t *testing.
 
 	// Unambiguous DM ou_* (no kb.Chat) falls back to kb.Person, and unambiguous single-recipient mail falls back to kb.Person.
 	env.ageCheckedAt(t)
-	env.addEditedCard(50, "larkcli", "ou_lin", "您好，请问今天方便对齐吗？", "今天啥时候方便碰一下") // i18n-ignore: test fixture
-	env.addEditedCard(51, "larkcli", "ou_lin", "好的，我已经帮您更新完毕。", "改好了")        // i18n-ignore: test fixture
-	env.addEditedCard(52, "lark", "ou_lin", "非常感谢，稍后联系您。", "行，回聊")            // i18n-ignore: test fixture
+	env.addEditedCard(50, "larkcli", "ou_contact_b", "您好，请问今天方便对齐吗？", "今天啥时候方便碰一下") // i18n-ignore: test fixture
+	env.addEditedCard(51, "larkcli", "ou_contact_b", "好的，我已经帮您更新完毕。", "改好了")        // i18n-ignore: test fixture
+	env.addEditedCard(52, "lark", "ou_contact_b", "非常感谢，稍后联系您。", "行，回聊")            // i18n-ignore: test fixture
 	for i, pair := range [][2]string{
 		{"Dear Alice, please find attached the updated proposal.", "Hi Alice, updated proposal below."},
 		{"Thank you very much for your patience and assistance.", "Thanks, on it now."},

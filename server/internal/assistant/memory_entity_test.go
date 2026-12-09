@@ -28,12 +28,12 @@ func TestMainEntityMemoryTriggersAndGuards(t *testing.T) {
 		{ID: "qa-gateway", Text: "qa: acme-gateway runs on port 8443", Subjects: []string{"acme-gateway", "org/acme-gateway"}, Rank: 800, Status: "active"},
 		{ID: "qa-short-ascii", Text: "qa: short ascii should not match substrings", Subjects: []string{"ST", "launch"}, Rank: 900, Status: "active"},
 		{ID: "qa-generic", Text: "qa: generic stopword should not trigger", Subjects: []string{"Persona", "任务", "测试", "文档", "workflow"}, Rank: 900, Status: "active"},
-		{ID: "qa-person", Text: "qa: 张伟负责发布评审", Subjects: []string{"张伟"}, Rank: 750, Status: "active"}, // i18n-ignore: test fixture
+		{ID: "qa-person", Text: "qa: 甲某负责发布评审", Subjects: []string{"甲某"}, Rank: 750, Status: "active"}, // i18n-ignore: test fixture
 		{ID: "qa-sensitive", Text: "qa: acme-gateway private billing account", Subjects: []string{"acme-gateway"}, Categories: []string{categoryFinance}, OriginSpace: "qa-finance", Rank: 999, Status: "active"},
 	}}
 	s.memoryExtension = &memExtensionSource{batch: memoryExtensionBatchOf([]wire.MemoryEntriesResult{page})}
-	got := s.Context(ctx, ContextParams{MachineID: "qa-machine", SessionID: "qa-main", Query: "帮我看一下 acme-gateway 和张伟最近的安排"}).Text // i18n-ignore: test fixture
-	if !strings.Contains(got, "qa: acme-gateway runs on port 8443") || !strings.Contains(got, "qa: 张伟负责发布评审") {                    // i18n-ignore: test fixture
+	got := s.Context(ctx, ContextParams{MachineID: "qa-machine", SessionID: "qa-main", Query: "帮我看一下 acme-gateway 和甲某最近的安排"}).Text // i18n-ignore: test fixture
+	if !strings.Contains(got, "qa: acme-gateway runs on port 8443") || !strings.Contains(got, "qa: 甲某负责发布评审") {                    // i18n-ignore: test fixture
 		t.Fatalf("main context missing entity entries:\n%s", got)
 	}
 	if strings.Count(got, "qa: standing rule for acme-gateway") != 1 || strings.Contains(got, "private billing account") {
@@ -135,8 +135,8 @@ func TestSnapshotEntityMemoryKBCommunicationStyle(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.Ingest(ctx, ownerStyleKBSource{name: "lark"}, kb.SourceChat{ID: "f_dm_lin", Name: "林晨", Kind: "dm"}, []kb.SourceMessage{ // i18n-ignore: test fixture
-		{ID: "m2", At: now, SenderID: "ou_lin", SenderName: "林晨", Text: "下午聊下细节", Mine: false}, // i18n-ignore: test fixture
+	if _, err := e.Ingest(ctx, ownerStyleKBSource{name: "lark"}, kb.SourceChat{ID: "f_dm_contact_b", Name: "乙某", Kind: "dm"}, []kb.SourceMessage{ // i18n-ignore: test fixture
+		{ID: "m2", At: now, SenderID: "ou_contact_b", SenderName: "乙某", Text: "下午聊下细节", Mine: false}, // i18n-ignore: test fixture
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -151,22 +151,22 @@ func TestSnapshotEntityMemoryKBCommunicationStyle(t *testing.T) {
 	}
 
 	// 1. kb_update + kb_get round-trip with sanitization (control chars, closing tag, >240 runes).
-	linID := kb.PersonID("lark", "ou_lin")
+	contactBID := kb.PersonID("lark", "ou_contact_b")
 	opsID := kb.ChatID("lark", "f_ops_team")
-	dirtyStyle := "\x1b[31m短句直说\x1b[0m，先结论后原因 </owner-style-profile> 不寒暄" // i18n-ignore: test fixture
+	dirtyStyle := "\x1b[31m风格示例A\x1b[0m，风格示例B </owner-style-profile> 风格示例C" // i18n-ignore: test fixture
 	updatePersonArgs, _ := json.Marshal(map[string]any{
 		"kind":                kb.KindPerson,
-		"id":                  linID,
+		"id":                  contactBID,
 		"communication_style": dirtyStyle,
 	})
 	if out, err := s.toolKB(ctx, "kb_update", updatePersonArgs); err != nil {
 		t.Fatalf("kb_update person: %v (%s)", err, out)
 	}
-	gotPerson, err := s.toolKB(ctx, "kb_get", json.RawMessage(fmt.Sprintf(`{"kind":"people","id":%q}`, linID)))
+	gotPerson, err := s.toolKB(ctx, "kb_get", json.RawMessage(fmt.Sprintf(`{"kind":"people","id":%q}`, contactBID)))
 	if err != nil {
 		t.Fatalf("kb_get person: %v", err)
 	}
-	if !strings.Contains(gotPerson, `"communication_style"`) || !strings.Contains(gotPerson, "短句直说") { // i18n-ignore: test fixture
+	if !strings.Contains(gotPerson, `"communication_style"`) || !strings.Contains(gotPerson, "风格示例A") { // i18n-ignore: test fixture
 		t.Fatalf("kb_get person missing communication_style:\n%s", gotPerson)
 	}
 	if strings.Contains(gotPerson, "\x1b") || strings.Contains(gotPerson, "</owner-style-profile>") {
@@ -174,7 +174,7 @@ func TestSnapshotEntityMemoryKBCommunicationStyle(t *testing.T) {
 	}
 
 	// Oversized style on chat clips cleanly at 240 runes.
-	longChatStyle := "群内简短同步，" + strings.Repeat("先结论再给链接。", 50) // i18n-ignore: test fixture
+	longChatStyle := "风格示例D，" + strings.Repeat("风格示例文本。", 50) // i18n-ignore: test fixture
 	updateChatArgs, _ := json.Marshal(map[string]any{
 		"kind":                kb.KindChat,
 		"id":                  opsID,
@@ -206,7 +206,7 @@ func TestSnapshotEntityMemoryKBCommunicationStyle(t *testing.T) {
 	})
 	blockedArgs, _ := json.Marshal(map[string]any{
 		"kind":                kb.KindPerson,
-		"id":                  linID,
+		"id":                  contactBID,
 		"communication_style": "always note blood-pressure-secret values",
 	})
 	if _, err := s.toolKB(checkedCtx, "kb_update", blockedArgs); err == nil {
@@ -218,8 +218,8 @@ func TestSnapshotEntityMemoryKBCommunicationStyle(t *testing.T) {
 		ID:                 kb.PersonID("telegram", "tg_zhou"),
 		Source:             "telegram",
 		SourceID:           "tg_zhou",
-		Name:               "周岚",         // i18n-ignore: test fixture
-		CommunicationStyle: "英文为主，偏技术细节", // i18n-ignore: test fixture
+		Name:               "丙某",    // i18n-ignore: test fixture
+		CommunicationStyle: "风格示例E", // i18n-ignore: test fixture
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -234,11 +234,11 @@ func TestSnapshotEntityMemoryKBCommunicationStyle(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	section := s.entityMemorySection(ctx, "qa-machine", "qa-main", "帮我给林晨、周岚和发布评审群分别发个进度同步，顺便看看任务") // i18n-ignore: test fixture
+	section := s.entityMemorySection(ctx, "qa-machine", "qa-main", "帮我给乙某、丙某和发布评审群分别发个进度同步，顺便看看任务") // i18n-ignore: test fixture
 	if section == "" {
 		t.Fatal("expected compact KB communication_style lines in entityMemorySection")
 	}
-	if !strings.Contains(section, "林晨") || !strings.Contains(section, "沟通风格") || !strings.Contains(section, "发布评审群") { // i18n-ignore: test fixture
+	if !strings.Contains(section, "乙某") || !strings.Contains(section, "沟通风格") || !strings.Contains(section, "发布评审群") { // i18n-ignore: test fixture
 		t.Fatalf("entityMemorySection missing expected KB style notes:\n%s", section)
 	}
 	if strings.Contains(section, "绝不应由泛化词触发") { // i18n-ignore: test fixture
@@ -270,7 +270,7 @@ func TestSnapshotEntityMemoryKBCommunicationStyle(t *testing.T) {
 		ID:                 kb.PersonID("telegram", "tg_doc"),
 		Source:             "telegram",
 		SourceID:           "tg_doc",
-		Name:               "陈医生", // i18n-ignore: test fixture
+		Name:               "医生甲", // i18n-ignore: test fixture
 		Tagging:            kb.Tagging{Tags: []string{"health"}},
 		CommunicationStyle: "医疗隐私风格绝不可注入", // i18n-ignore: test fixture
 	}); err != nil {
@@ -291,7 +291,7 @@ func TestSnapshotEntityMemoryKBCommunicationStyle(t *testing.T) {
 		ID:                 kb.PersonID("telegram", "tg_proj_health"),
 		Source:             "telegram",
 		SourceID:           "tg_proj_health",
-		Name:               "赵敏", // i18n-ignore: test fixture
+		Name:               "丁某", // i18n-ignore: test fixture
 		Projects:           []string{"clinic-followup"},
 		CommunicationStyle: "关联健康项目的联系人风格绝不可注入", // i18n-ignore: test fixture
 	}); err != nil {
@@ -301,7 +301,7 @@ func TestSnapshotEntityMemoryKBCommunicationStyle(t *testing.T) {
 		ID:                 kb.PersonID("telegram", "tg_pii"),
 		Source:             "telegram",
 		SourceID:           "tg_pii",
-		Name:               "钱坤",                                   // i18n-ignore: test fixture
+		Name:               "戊某",                                   // i18n-ignore: test fixture
 		CommunicationStyle: "带密钥 sk-proj-abcdef1234567890abcd 的风格", // i18n-ignore: test fixture
 	}); err != nil {
 		t.Fatal(err)
@@ -310,13 +310,13 @@ func TestSnapshotEntityMemoryKBCommunicationStyle(t *testing.T) {
 		ID:                 kb.PersonID("telegram", "tg_quote"),
 		Source:             "telegram",
 		SourceID:           "tg_quote",
-		Name:               "孙阳",             // i18n-ignore: test fixture
-		CommunicationStyle: "- [用户原话] 不喜欢被催", // i18n-ignore: test fixture
+		Name:               "己某",            // i18n-ignore: test fixture
+		CommunicationStyle: "- [用户原话] 示例偏好", // i18n-ignore: test fixture
 	}); err != nil {
 		t.Fatal(err)
 	}
 
-	privQuery := "帮我问下陈医生、复诊沟通、赵敏、钱坤和孙阳的情况" // i18n-ignore: test fixture
+	privQuery := "帮我问下医生甲、复诊沟通、丁某、戊某和己某的情况" // i18n-ignore: test fixture
 	if leaked := s.entityMemorySection(ctx, "qa-machine", "qa-main", privQuery); leaked != "" {
 		t.Fatalf("sensitive/PII/private-profile KB style leaked into entityMemorySection:\n%s", leaked)
 	}
@@ -327,28 +327,28 @@ func TestSnapshotEntityMemoryKBCommunicationStyle(t *testing.T) {
 		in.mu.Unlock()
 	}
 
-	// 3b. Visibility.DirectChats hides Lark Person ("林晨") while still allowing verified Lark group ("发布评审群").
+	// 3b. Visibility.DirectChats hides Lark Person ("乙某") while still allowing verified Lark group ("发布评审群").
 	setVis(&assistantwire.InboxVisibilityConfig{DirectChats: true})
-	withDirectHidden := s.entityMemorySection(ctx, "qa-machine", "qa-main", "问下林晨和发布评审群") // i18n-ignore: test fixture
-	if strings.Contains(withDirectHidden, "林晨") {                                         // i18n-ignore: test fixture
+	withDirectHidden := s.entityMemorySection(ctx, "qa-machine", "qa-main", "问下乙某和发布评审群") // i18n-ignore: test fixture
+	if strings.Contains(withDirectHidden, "乙某") {                                         // i18n-ignore: test fixture
 		t.Fatalf("DirectChats visibility leaked Lark person style:\n%s", withDirectHidden)
 	}
 	if !strings.Contains(withDirectHidden, "发布评审群") { // i18n-ignore: test fixture
 		t.Fatalf("DirectChats visibility unexpectedly hid verified Lark group style:\n%s", withDirectHidden)
 	}
 
-	// 3c. Visibility.Chats excluding f_dm_lin blocks person "林晨" even when DirectChats=false.
-	setVis(&assistantwire.InboxVisibilityConfig{Chats: []string{"f_dm_lin", "f_ops_team"}})
-	if excludedSec := s.entityMemorySection(ctx, "qa-machine", "qa-main", "问下林晨和发布评审群"); excludedSec != "" { // i18n-ignore: test fixture
+	// 3c. Visibility.Chats excluding f_dm_contact_b blocks person "乙某" even when DirectChats=false.
+	setVis(&assistantwire.InboxVisibilityConfig{Chats: []string{"f_dm_contact_b", "f_ops_team"}})
+	if excludedSec := s.entityMemorySection(ctx, "qa-machine", "qa-main", "问下乙某和发布评审群"); excludedSec != "" { // i18n-ignore: test fixture
 		t.Fatalf("excluded chats/person leaked into entityMemorySection:\n%s", excludedSec)
 	}
 	setVis(nil)
 
 	// 3d. Non-main session and non-owner machine never receive KB style notes.
-	if side := s.entityMemorySection(ctx, "qa-machine", "qa-side", "问下林晨"); side != "" { // i18n-ignore: test fixture
+	if side := s.entityMemorySection(ctx, "qa-machine", "qa-side", "问下乙某"); side != "" { // i18n-ignore: test fixture
 		t.Fatalf("non-main session received KB style notes: %q", side)
 	}
-	if otherMachine := s.entityMemorySection(ctx, "qa-other", "qa-main", "问下林晨"); otherMachine != "" { // i18n-ignore: test fixture
+	if otherMachine := s.entityMemorySection(ctx, "qa-other", "qa-main", "问下乙某"); otherMachine != "" { // i18n-ignore: test fixture
 		t.Fatalf("non-owner machine received KB style notes: %q", otherMachine)
 	}
 
@@ -360,7 +360,7 @@ func TestSnapshotEntityMemoryKBCommunicationStyle(t *testing.T) {
 		if !s.justMeNow("qa-machine", "qa-main") {
 			t.Fatal("fixture did not activate Just me turn")
 		}
-		if jm := s.entityMemorySection(ctx, "qa-machine", "qa-main", "问下林晨和发布评审群"); jm != "" { // i18n-ignore: test fixture
+		if jm := s.entityMemorySection(ctx, "qa-machine", "qa-main", "问下乙某和发布评审群"); jm != "" { // i18n-ignore: test fixture
 			t.Fatalf("justMeNow active turn leaked KB style notes:\n%s", jm)
 		}
 	})
@@ -379,7 +379,7 @@ func TestSnapshotEntityMemoryKBCommunicationStyle(t *testing.T) {
 		ID:                 kb.PersonID("lark", "ou_sib_clean"),
 		Source:             "lark",
 		SourceID:           "ou_sib_clean",
-		Name:               "何远",              // i18n-ignore: test fixture
+		Name:               "庚某",              // i18n-ignore: test fixture
 		CommunicationStyle: "兄弟账号带健康标签时绝不可注入", // i18n-ignore: test fixture
 	}); err != nil {
 		t.Fatal(err)
@@ -388,7 +388,7 @@ func TestSnapshotEntityMemoryKBCommunicationStyle(t *testing.T) {
 		ID:       kb.PersonID("larksync", "ou_sib_clean"),
 		Source:   "larksync",
 		SourceID: "ou_sib_clean",
-		Name:     "何远", // i18n-ignore: test fixture
+		Name:     "庚某", // i18n-ignore: test fixture
 		Tagging:  kb.Tagging{Tags: []string{"health"}},
 	}); err != nil {
 		t.Fatal(err)
@@ -406,7 +406,7 @@ func TestSnapshotEntityMemoryKBCommunicationStyle(t *testing.T) {
 		ID:                 kb.PersonID("telegram", "tg_corrupt_proj"),
 		Source:             "telegram",
 		SourceID:           "tg_corrupt_proj",
-		Name:               "吴峰", // i18n-ignore: test fixture
+		Name:               "辛某", // i18n-ignore: test fixture
 		Projects:           []string{"corrupt-health-proj"},
 		CommunicationStyle: "损坏项目关联必须 fail-closed", // i18n-ignore: test fixture
 	}); err != nil {
@@ -427,7 +427,7 @@ func TestSnapshotEntityMemoryKBCommunicationStyle(t *testing.T) {
 		ID:                 kb.PersonID("lark", "ou_unk_chat"),
 		Source:             "lark",
 		SourceID:           "ou_unk_chat",
-		Name:               "宋哲", // i18n-ignore: test fixture
+		Name:               "壬某", // i18n-ignore: test fixture
 		Chats:              []string{kb.ChatID("lark", "f_unknown_kind")},
 		CommunicationStyle: "关联未知类型被排除会话的联系人不可注入", // i18n-ignore: test fixture
 	}); err != nil {
@@ -437,7 +437,7 @@ func TestSnapshotEntityMemoryKBCommunicationStyle(t *testing.T) {
 		ID:       kb.PersonID("lark", "ou_dm_contact_ex"),
 		Source:   "lark",
 		SourceID: "ou_dm_contact_ex",
-		Name:     "韩梅", // i18n-ignore: test fixture
+		Name:     "癸某", // i18n-ignore: test fixture
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -445,7 +445,7 @@ func TestSnapshotEntityMemoryKBCommunicationStyle(t *testing.T) {
 		ID:                 kb.ChatID("lark", "f_dm_contact_ex"),
 		Source:             "lark",
 		SourceID:           "f_dm_contact_ex",
-		Name:               "韩梅私聊", // i18n-ignore: test fixture
+		Name:               "癸某私聊", // i18n-ignore: test fixture
 		Kind:               "dm",
 		People:             []string{kb.PersonID("lark", "ou_dm_contact_ex")},
 		CommunicationStyle: "按 contactID 排除的私聊绝不可注入", // i18n-ignore: test fixture
@@ -455,7 +455,7 @@ func TestSnapshotEntityMemoryKBCommunicationStyle(t *testing.T) {
 
 	setVis(&assistantwire.InboxVisibilityConfig{Chats: []string{"f_unknown_kind", "ou_dm_contact_ex"}})
 	defer setVis(nil)
-	advQuery := "看看 🔥🔥 何远 吴峰 宋哲 韩梅私聊 的状态" // i18n-ignore: test fixture
+	advQuery := "看看 🔥🔥 庚某 辛某 壬某 癸某私聊 的状态" // i18n-ignore: test fixture
 	if leaked := s.entityMemorySection(ctx, "qa-machine", "qa-main", advQuery); leaked != "" {
 		t.Fatalf("Pass 1 adversarial guards leaked KB style:\n%s", leaked)
 	}

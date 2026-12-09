@@ -210,7 +210,7 @@ func TestTraexAssistantResumeKeepsOriginalHarness(t *testing.T) {
 }
 
 func TestTraexTaskStartsAndResumesWithAttestedPolicy(t *testing.T) {
-	const thread = "019a1930-7e92-7073-9bb8-d2ad3126f329"
+	const thread = "01a10000-0000-7000-8000-000000000329"
 	const launcher = "traex-fixture"
 	fakeCodexHome(t, thread)
 	home := os.Getenv("HOME")

@@ -32,7 +32,7 @@ func BenchmarkLiveClaudes(b *testing.B) {
 		if mark == "" {
 			continue
 		}
-		body := fmt.Sprintf(`{"pid":%d,"sessionId":"0bd545f1-681d-4d98-bf5a-%012d","cwd":"/home/user/work/project","startedAt":1793955313493,`+
+		body := fmt.Sprintf(`{"pid":%d,"sessionId":"0a000000-0000-4000-8000-%012d","cwd":"/home/user/work/project","startedAt":1793955313493,`+
 			`"procStart":%q,"version":"2.1.318","peerProtocol":1,"peerFeatures":["notify_idle","reply_across_default_dirs","artifact_yield"],`+
 			`"kind":"interactive","entrypoint":"cli","pidDomain":"linux:91087b542079bb6603dfcb16684bc188:pid:[4026536678]",`+
 			`"asksForConvertedSkills":true,"name":"project-a8","nameSource":"derived","nameSince":1793955313493,"status":"idle",`+

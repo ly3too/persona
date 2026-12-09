@@ -13,7 +13,7 @@ import (
 // file, a linked project directory, a link whose target is gone, and patterns Glob takes as they are.
 func TestGlobLiteralLastFindsWhatGlobFinds(t *testing.T) {
 	projects := filepath.Join(t.TempDir(), "projects")
-	const id = "0bd545f1-681d-4d98-bf5a-000000000001"
+	const id = "0a000000-0000-4000-8000-000000000001"
 	write := func(rel string) {
 		p := filepath.Join(projects, rel)
 		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {

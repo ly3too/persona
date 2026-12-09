@@ -126,7 +126,7 @@ func TestStopSignature(t *testing.T) {
 
 func TestRecordHookTurn(t *testing.T) {
 	n := &Node{hooks: &hookTurns{}}
-	const id = "0bd545f1-681d-4d98-bf5a-eb7c1251a0f0"
+	const id = "0a000000-0000-4000-8000-0000000000a1"
 	now := time.Now()
 	for _, tc := range []struct {
 		name        string
@@ -173,7 +173,7 @@ func writeAgentFile(t *testing.T, dir string, pid int, session string) {
 // names the session, not the first parent.
 func TestHookAgentFindsClaudeAmongAncestors(t *testing.T) {
 	dir := t.TempDir()
-	const id, other = "0bd545f1-681d-4d98-bf5a-eb7c1251a0f0", "2e2f25fd-6a4c-4ebb-8615-788af4aaa7e2"
+	const id, other = "0a000000-0000-4000-8000-0000000000a1", "2b000000-0000-4000-8000-0000000000b2"
 	writeAgentFile(t, dir, 300, id)    // claude
 	writeAgentFile(t, dir, 900, other) // a claude further up that runs another session
 	parents := map[int]int{500: 400, 400: 300, 300: 200, 200: 900, 900: 1}
@@ -247,7 +247,7 @@ func TestOpenElsewhereIgnoresReusedPid(t *testing.T) {
 		t.Skip("the process start is only read on Linux and Windows")
 	}
 	n, _, home := herdrNode(t)
-	const reused = "0bd545f1-681d-4d98-bf5a-eb7c1251a0f0"
+	const reused = "0a000000-0000-4000-8000-0000000000a1"
 	self := os.Getpid()
 	writeClaudeSession(t, home, self, reused, "cli")
 	f := filepath.Join(home, ".claude", "sessions", fmt.Sprintf("%d.json", self))

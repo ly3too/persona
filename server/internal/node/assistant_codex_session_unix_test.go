@@ -12,7 +12,7 @@ import (
 )
 
 func TestCodexAssistantOwnSessionAndGroupCleanup(t *testing.T) {
-	fakeCodexHome(t, "019a1930-7e92-7073-9bb8-d2ad3126f329")
+	fakeCodexHome(t, "01a10000-0000-7000-8000-000000000329")
 	r := newSpaceRig(t)
 	cwd := filepath.Join(r.state, identity.SpaceHealth)
 	r.n.mu.Lock()

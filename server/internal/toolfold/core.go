@@ -16,8 +16,8 @@ const (
 	SettingsToolName = "persona_settings"
 )
 
-// LegacyCoreTools are the tools assistant conversations call often (#7317): those called at least 5 times in 30
-// days of one install's assistant conversations, less the ones whose every call failed for want of setup. The Lark
+// LegacyCoreTools are the tools assistant conversations call most often (#7317), less the ones whose every call
+// fails for want of setup. The Lark
 // tools are listed under both of their names: the Lark extension's and the lark-cli connector's. New tools are
 // deferred by default. The Task Kernel experiment adjusts the eager task tools in Decide.
 //
