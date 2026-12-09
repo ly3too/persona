@@ -1929,10 +1929,8 @@ func machineOffline(name string) error {
 
 type offlineError struct{ msg error }
 
-func (e offlineError) Error() string { return e.msg.Error() }
-
-func (e offlineError) Unwrap() error { return e.msg }
-
+func (e offlineError) Error() string        { return e.msg.Error() }
+func (e offlineError) Unwrap() error        { return e.msg }
 func (e offlineError) Is(target error) bool { return target == errMachineOffline }
 
 var errTaskPlanHistory = errors.New("task plan execution history is unavailable")

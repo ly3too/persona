@@ -1412,7 +1412,7 @@ func (s *Service) runTool(ctx context.Context, machine, self, name string, args 
 			expectID = newStartSessionID()
 			params["session_id"] = expectID
 		}
-		s.setPlanThen(ctx, am.ID, params)
+		s.setPlanThen(ctx, am.ID, params, resolved.Capability)
 		var values *handoffValues
 		if hand != nil {
 			var answer string

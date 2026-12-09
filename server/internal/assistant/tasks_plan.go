@@ -1124,10 +1124,11 @@ func (t *PlanTask) checkRole(byLeader bool) error {
 	return nil
 }
 
-// planPushOver clears a decided plan's push card everywhere at once.
+// planPushOver: a plan card is decided anywhere (Start, Don't start, a withdrawal). Its push carried the plan's id as
+// its card (Notification.CardID), so the card is over everywhere at once (resolveCard).
 func (s *Service) planPushOver(id string) { s.resolveCard(id) }
 
-// planSupervisorOrchestrates requires a supervision role and a ceiling that covers every task.
+// planSupervisorOrchestrates requires a supervision role and a ceiling covering every task.
 func (s *Service) planSupervisorOrchestrates(ctx context.Context, machine, sessionID string, tasks []PlanTask) bool {
 	if !s.hasPlanSupervisionRole(ctx, machine, sessionID) {
 		return false
@@ -1211,11 +1212,7 @@ func (s *Service) callerCapabilityCeiling(ctx context.Context, machine, sessionI
 	}
 	trustEntry := len(assistantEntry) > 0 && assistantEntry[0] && !s.dispatchedAgent(ctx, machine, sessionID)
 	trusted := trustEntry || s.isMain(ctx, sessionID) || s.isLeader(ctx, sessionID) || ok && c.Assistant
-	mode := ""
-	if ok {
-		mode = c.PermissionMode
-	}
-	return dispatchcap.TrustedSessionCeiling(trusted, mode)
+	return dispatchcap.TrustedSessionCeiling(trusted, c.PermissionMode)
 }
 
 func (s *Service) planCallerCapabilityCeiling(ctx context.Context, machine, sessionID string) int {
@@ -1229,8 +1226,7 @@ func (s *Service) planCapabilityCovers(ctx context.Context, machine, sessionID s
 		if t.Skipped {
 			continue
 		}
-		need := dispatchcap.PlanCeilingRank(dispatchcap.RequiredTaskCeiling(
-			t.Readonly, t.Permission, t.Capability, t.CallerPermission != nil && *t.CallerPermission == "bypassPermissions"))
+		need := dispatchcap.PlanCeilingRank(dispatchcap.RequiredTaskCeiling(t.Readonly, t.Permission, t.Capability, t.CallerPermission != nil && *t.CallerPermission == "bypassPermissions"))
 		if need > ceiling {
 			return false
 		}

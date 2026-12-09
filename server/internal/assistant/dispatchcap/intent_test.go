@@ -37,6 +37,9 @@ func TestCeilingCoversAndSources(t *testing.T) {
 	if Covers("bogus", "workspace") || Covers("workspace", "bogus") {
 		t.Fatal("unknown levels must not cover")
 	}
+	if ModeRequiredCeiling("default") != "workspace" || ModeRequiredCeiling("bypassPermissions") != "full" {
+		t.Fatal("permission mode requirements are wrong")
+	}
 }
 
 func TestWorkspacePlanThenNeverEscalatesToBypass(t *testing.T) {
@@ -78,6 +81,7 @@ func TestPlanThenAndRequiredCeiling(t *testing.T) {
 		{"plan", "bypassPermissions", "default"},
 		{"workspace", "acceptEdits", "acceptEdits"},
 		{"readonly", "plan", ""},
+		{"full", "plan", "default"},
 		{"full", "default", "default"},
 	} {
 		if got := PlanThenAfterApproval(tc.capability, tc.then); got != tc.want {

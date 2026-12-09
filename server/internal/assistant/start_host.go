@@ -27,7 +27,8 @@ func checkHostLauncher(params map[string]any, fit models.StartAgent) error {
 		"leave host out or pick an agy launcher", launcher, models.KindName(fit.Agent))
 }
 
-// companionAway reports an offline companion start that may retry on the default host.
+// companionAway: err is the node's refusal of a start the hub sent to the companion by itself (chosen), because no
+// companion is connected there now; the start then goes to the computer's default host without the host.
 func companionAway(err error, chosen bool) bool {
 	return chosen && refusedWith(err, proto.CodeAgyCompanionOffline)
 }
@@ -40,11 +41,6 @@ func (s *Service) startResolved(ctx context.Context, r assistantwire.ResolvedLau
 	s.models().ApplyResolvedToParams(ctx, r, params)
 	if params["permission_mode"] == "plan" {
 		s.setPlanThen(ctx, string(r.Machine), params, r.Capability)
-		if r.Capability != "readonly" {
-			if _, set := params["plan_then"]; !set {
-				params["plan_then"] = "default"
-			}
-		}
 	}
 	mid, companion := string(r.Machine), r.Host == "companion"
 	var res struct {

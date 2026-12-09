@@ -148,7 +148,6 @@ type a2aTask struct {
 }
 
 func (t a2aTask) target() a2aRef { return a2aRef{t.TargetMachine, t.TargetSession} }
-
 func (t a2aTask) source() a2aRef { return a2aRef{t.SourceMachine, t.SourceSession} }
 
 func (t a2aTask) participant(c a2aCaller) bool {
@@ -545,11 +544,7 @@ func (s *Service) a2aLaunchPermissionMode(ctx context.Context, caller a2aRef, re
 	if err != nil || mode == "plan" {
 		return mode, err
 	}
-	required := "workspace"
-	if mode == "bypassPermissions" {
-		required = "full"
-	}
-	if ceiling, source := s.callerCapabilityCeiling(ctx, caller.Machine, caller.Session); !dispatchcap.Covers(ceiling, required) {
+	if ceiling, source := s.callerCapabilityCeiling(ctx, caller.Machine, caller.Session); !dispatchcap.Covers(ceiling, dispatchcap.ModeRequiredCeiling(mode)) {
 		why := launchadapt.CeilingSourceText(string(s.lang(ctx)), source).Text
 		return "", fmt.Errorf("%w: %s", errA2AInvalid, i18n.T(s.lang(ctx), "assistant-execution.refusal_mode_exceeds_ceiling", i18n.Args{"requested": requested, "ceiling": ceiling, "source": why}))
 	}

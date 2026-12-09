@@ -294,7 +294,7 @@ func (s *Service) dispatchStart(ctx context.Context, machine, session string, ar
 	if rn := models.FormatLaunchNotices(resolved, s.lang(sctx)); rn != "" {
 		note += " " + rn
 	}
-	s.setPlanThen(ctx, am.ID, params)
+	s.setPlanThen(ctx, am.ID, params, resolved.Capability)
 	decision := newPlacement(am.ID, "report")
 	if tracker != nil {
 		decision.TaskID = tracker.task.ID

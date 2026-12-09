@@ -122,6 +122,9 @@ func PlanThenAfterApproval(capability, then string) string {
 		return WorkspacePlanThen(then)
 	}
 	if strings.TrimSpace(then) == "plan" {
+		if strings.TrimSpace(capability) == "full" {
+			return "default"
+		}
 		return ""
 	}
 	return strings.TrimSpace(then)
@@ -156,6 +159,14 @@ func PermissionModeRank(mode string) (int, bool) {
 	default:
 		return -1, false
 	}
+}
+
+// ModeRequiredCeiling is the authority needed to launch a resolved permission mode above plan.
+func ModeRequiredCeiling(mode string) string {
+	if mode == "bypassPermissions" {
+		return "full"
+	}
+	return "workspace"
 }
 
 // DisplayCapability renders the capability a receipt should name. A workspace launch that starts in plan mode is the

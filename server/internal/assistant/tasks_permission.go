@@ -67,13 +67,9 @@ func (s *Service) claudeDefaultMode(ctx context.Context, machine string) string 
 }
 
 // setPlanThen records the post-approval mode; workspace capability=plan is clamped to a workspace-level mode.
-func (s *Service) setPlanThen(ctx context.Context, machine string, params map[string]any, capability ...string) {
+func (s *Service) setPlanThen(ctx context.Context, machine string, params map[string]any, capability string) {
 	if mode, _ := params["permission_mode"].(string); mode != "plan" {
 		return
-	}
-	cap := ""
-	if len(capability) > 0 {
-		cap = capability[0]
 	}
 	then, _ := params["plan_then"].(string)
 	if then == "" {
