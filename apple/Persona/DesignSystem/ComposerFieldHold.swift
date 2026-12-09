@@ -118,6 +118,7 @@ nonisolated struct ComposerFieldPress: Equatable, Sendable {
     private var holdTranslation: CGSize {
         CGSize(width: translation.width - origin.width, height: translation.height - origin.height)
     }
+}
 
 /// The touch layer over the unfocused field (`!focused && !barOn`, a draft or attachments too): a tap focuses the field
 /// and raises the keyboard; a press held `Theme.FieldHold.delay` dictates through the mic's hold (`ComposerHold`,
