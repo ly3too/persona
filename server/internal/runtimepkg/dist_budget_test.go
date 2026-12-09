@@ -404,7 +404,11 @@ func TestDistBudget(t *testing.T) {
 	// Rolling back permission mode, effort, and failed model restores consistently in `applySessionOptions`
 	// and clearing stale `appliedModel` before reverting an effort-triggered family switch
 	// (`integrations/antigravity/lib/runtime.js`, #27068) adds 346 B (492,190 B -> 492,536 B).
-	const budget = 492_536
+	// Shell redirection handling in `matchShellGate` (`integrations/runtime-sdk/lib/shell-gates.js`, #27154),
+	// Grok queued-turn reload after ACP restart (`integrations/grok/lib/runtime.js`, #27176), and preserving
+	// live sessions / complete:false in OpenCode listHistory (`integrations/opencode/lib/companion.js`,
+	// #27193) add 503 B total (492,536 B -> 493,039 B, measured with Go 1.27.1; issue #27219).
+	const budget = 493_039
 	_, out := generateIntegrations(t)
 	entries, err := os.ReadDir(out)
 	if err != nil {
