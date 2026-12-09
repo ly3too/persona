@@ -14,7 +14,8 @@ extension EnvironmentValues {
     /// nil off the strip: More and the pins, which keep the room around their whole stack (`ShellView`), and the other
     /// layouts' pages.
     @Entry var shellPlace: Int?
-    /// The bar's room in points: the bar's height in the Tab Bar layout with the keyboard down, else none.
+    /// The bar's room in points, from the screen's foot: the bar's height and the home indicator's room under it, in
+    /// the Tab Bar layout with the keyboard down; else none.
     @Entry var shellBarRoom: CGFloat = 0
 }
 
@@ -24,7 +25,7 @@ struct ShellBarRoot: ViewModifier {
     @Environment(\.shellBarRoom) private var room
 
     func body(content: Content) -> some View {
-        content.safeAreaInset(edge: .bottom, spacing: Theme.Space.flush) { ShellBarFloor(room: place == nil ? 0 : room) }
+        content.modifier(ShellBarRoom(room: place == nil ? 0 : room))
     }
 }
 
@@ -42,25 +43,31 @@ struct ShellBarPage: ViewModifier {
     func body(content: Content) -> some View {
         let place = on ? self.place : nil
         content
-            .safeAreaInset(edge: .bottom, spacing: Theme.Space.flush) { ShellBarFloor(room: place == nil ? 0 : room) }
+            .modifier(ShellBarRoom(room: place == nil ? 0 : room))
             .onAppear { if let place { shell?.barPageAppeared(on: place) } }
             .onDisappear { if let place { shell?.barPageGone(from: place) } }
     }
 }
 
-/// The room under a page: the page's own color down through the home indicator, under the bar the shell draws over it,
-/// so nothing a list scrolls behind it shows there, as when the strip stood that much shorter. A safe-area inset of the
-/// page itself, inside its stack: one around the stack never reached the composer, which each page hangs in a bottom
-/// inset of its own (`ShellView.pages`).
-private struct ShellBarFloor: View {
+/// The room under a page, as a safe-area inset of the page itself, inside its stack: one around the stack never reached
+/// the composer, which each page hangs in a bottom inset of its own (`ShellView.pages`). It is the page's own color,
+/// under the bar the shell draws over it, so nothing a list scrolls behind the bar shows there, as when the strip stood
+/// that much shorter.
+///
+/// It counts from the screen's foot, the page laid out past the bottom safe area: a page pushed onto a UIKit stack is
+/// laid out once before its safe area arrives, and a composer that stood on the safe area came in the home indicator's
+/// height lower for that frame (`TabBarTransitionTests.testAPushIsShotThroughout`).
+private struct ShellBarRoom: ViewModifier {
     let room: CGFloat
 
-    var body: some View {
-        Color.clear
-            .frame(height: room)
-            .background {
-                if room > 0 { Theme.pageBackground.ignoresSafeArea(.container, edges: .bottom) }
+    func body(content: Content) -> some View {
+        content
+            .safeAreaInset(edge: .bottom, spacing: Theme.Space.flush) {
+                Color.clear
+                    .frame(height: room)
+                    .background { if room > 0 { Theme.pageBackground } }
+                    .accessibilityHidden(true)
             }
-            .accessibilityHidden(true)
+            .ignoresSafeArea(.container, edges: room > 0 ? .bottom : [])
     }
 }

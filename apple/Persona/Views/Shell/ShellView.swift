@@ -121,7 +121,9 @@ struct ShellView: View {
             // page's content laid out for the height it was heading to, so the composer hung below the screen's foot
             // behind a bare band for the length of the push (beta 343, #24480, #25538). The room changes without
             // animation, and only with the keyboard (`room`).
-            .environment(\.shellBarRoom, room)
+            // From the screen's foot: the bar's height and the home indicator's room under it, the window's own
+            // (`AssistantDrawer.screenBottom`), which no keyboard and no push moves.
+            .environment(\.shellBarRoom, room > 0 ? room + shell.drawer.screenBottom : 0)
             .frame(width: g.size.width, height: g.size.height, alignment: .top)
             // The Tab Bar layout's last place (#24480) lies over the strip, which keeps its own state and comes back
             // as it was. An overlay, not another page of the strip: the Agents list is UIKit's, and inside the stack
