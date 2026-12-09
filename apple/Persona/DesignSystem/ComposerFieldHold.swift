@@ -2,6 +2,7 @@
 import BeautifulUI
 import SwiftUI
 import UIKit
+import UIKit.UIGestureRecognizerSubclass
 
 nonisolated extension Theme {
     /// A press on the unfocused composer field (`ComposerFieldHoldCatcher`): a tap focuses it, a hold dictates through
@@ -201,6 +202,9 @@ final class ComposerFieldTouchView: UIView {
     }
 
     private var press = ComposerFieldPress.idle
+    /// Holds the touch against the recognizers around the field (the chat's scroll, the card's tap): they wait while a
+    /// press may still become a hold, give way once it does, and go on as usual after a tap or a drift.
+    private let claim = ComposerFieldClaim()
     private weak var touch: UITouch?
     private var start: CGPoint = .zero
     private var timer: Task<Void, Never>?
@@ -211,6 +215,7 @@ final class ComposerFieldTouchView: UIView {
         isOpaque = false
         isMultipleTouchEnabled = false
         isAccessibilityElement = false
+        addGestureRecognizer(claim)
         syncInteraction()
     }
 
@@ -238,6 +243,7 @@ final class ComposerFieldTouchView: UIView {
         if let hold = press.move(translation(of: touch)) { events.move(hold) }
         if wasPressed, !press.isPressed {
             timer?.cancel()
+            claim.yield()
             events.pressed(false)
         }
     }
@@ -266,13 +272,17 @@ final class ComposerFieldTouchView: UIView {
     private func holdDue() {
         guard touch != nil, press.holdDue() else { return }
         press.began(events.begin())
-        if !press.isPressed { events.pressed(false) }
+        if press.isPressed { claim.take() } else {
+            claim.yield()
+            events.pressed(false)
+        }
     }
 
     private func finish(_ outcome: ComposerFieldPress.Outcome) {
         timer?.cancel()
         timer = nil
         touch = nil
+        claim.done()
         events.pressed(false)
         syncInteraction()
         switch outcome {
@@ -290,6 +300,43 @@ final class ComposerFieldTouchView: UIView {
     private func syncInteraction() {
         isUserInteractionEnabled = enabled || press.isTracking
     }
+}
+
+/// `ComposerFieldTouchView`'s stake in its touch: every other recognizer that sees the touch waits for this one to fail.
+/// It fails on a tap or a drift (`yield`), so a scroll or a tap there goes on as usual, and begins once a hold starts
+/// (`take`), so nothing else ends the hold mid-slide. It never takes the touch from the view (`cancelsTouchesInView`).
+final class ComposerFieldClaim: UIGestureRecognizer {
+    override init(target: Any?, action: Selector?) {
+        super.init(target: target, action: action)
+        cancelsTouchesInView = false
+        delaysTouchesBegan = false
+        delaysTouchesEnded = false
+    }
+
+    convenience init() { self.init(target: nil, action: nil) }
+
+    func take() { if state == .possible { state = .began } }
+    func yield() { if state == .possible { state = .failed } }
+    func done() {
+        switch state {
+        case .began, .changed: state = .ended
+        case .possible: state = .failed
+        default: break
+        }
+    }
+
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
+        if state == .began || state == .changed { state = .changed }
+    }
+
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) { done() }
+
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) {
+        state = (state == .began || state == .changed) ? .cancelled : .failed
+    }
+
+    override func shouldBeRequiredToFail(by other: UIGestureRecognizer) -> Bool { true }
+    override func canBePrevented(by other: UIGestureRecognizer) -> Bool { false }
 }
 
 /// The unfocused, empty field's look (`ShellComposerBar`): a soft well with "Hold to transcribe" centered in it,
