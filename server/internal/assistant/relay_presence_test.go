@@ -789,19 +789,26 @@ func TestConversationSendUrgentPriorityAndInterject(t *testing.T) {
 			t.Fatalf("expected refusal for %s", raw)
 		}
 	}
-	// Default off: urgent still waits for the 2-minute owner quiet window.
+	// Default off: urgent is a normal relay (no priority banner); recent owner activity does not hold it (#27768).
 	s.relays.mu.Lock()
 	s.relays.st.Spoke = map[string]time.Time{"conv2": time.Now().UTC()}
 	s.relays.mu.Unlock()
-	if out, err := s.toolConversationSend(ctx, "conv1", json.RawMessage(`{"id":"conv2","text":"off-urgent","priority":"urgent"}`)); err != nil || !strings.Contains(out, "queued") || f.sentTo("conv2") != 0 {
-		t.Fatalf("default-off urgent should wait: out=%q err=%v sent=%d", out, err, f.sentTo("conv2"))
+	if out, err := s.toolConversationSend(ctx, "conv1", json.RawMessage(`{"id":"conv2","text":"off-idle","priority":"urgent"}`)); err != nil || !strings.HasPrefix(out, "Sent to") || f.sentTo("conv2") != 1 || strings.Contains(f.noticesTo("conv2")[0], "urgent") {
+		t.Fatalf("default-off urgent should go into an idle chat at once, as a normal relay: out=%q err=%v sent=%q", out, err, f.noticesTo("conv2"))
 	}
-	// Opt-in: urgent jumps the queue and skips the quiet window.
+	// Default off: urgent waits for an active owner turn; opt-in urgent without the owner's quote waits too.
+	s.UserSpoke(ctx, SessionRef{MachineID: "server", SessionID: "conv2"})
+	if out, err := s.toolConversationSend(ctx, "conv1", json.RawMessage(`{"id":"conv2","text":"off-urgent","priority":"urgent"}`)); err != nil || !strings.Contains(out, "queued") || f.sentTo("conv2") != 1 {
+		t.Fatalf("default-off urgent should wait for the owner turn: out=%q err=%v sent=%d", out, err, f.sentTo("conv2"))
+	}
 	setSettings(t, s, func(v *Settings) { v.UrgentRelay = true })
-	if out, err := s.toolConversationSend(ctx, "conv1", json.RawMessage(`{"id":"conv2","text":"on-p0","priority":"p0"}`)); err != nil || !strings.Contains(out, "queued") {
-		t.Fatalf("on-p0 send: out=%q err=%v", out, err)
+	if out, err := s.toolConversationSend(ctx, "conv1", json.RawMessage(`{"id":"conv2","text":"on-p0","priority":"p0"}`)); err != nil || !strings.Contains(out, "queued") || f.sentTo("conv2") != 1 {
+		t.Fatalf("on-p0 send during the owner turn: out=%q err=%v sent=%d", out, err, f.sentTo("conv2"))
 	}
-	waitFor(t, "p0 jumps ahead of normal queued message", func() bool { return f.sentTo("conv2") == 1 && s.queuedFor("conv2") == 1 })
+	// Opt-in: once the owner's round ends, urgent jumps the queue.
+	s.setSessions("server", []proto.Session{{SessionID: "conv2", MachineID: "server", Assistant: true, Status: proto.StatusWorking}})
+	s.setSessions("server", []proto.Session{{SessionID: "conv2", MachineID: "server", Assistant: true, Status: proto.StatusIdle}})
+	waitFor(t, "p0 jumps ahead of normal queued message", func() bool { return f.sentTo("conv2") == 2 && s.queuedFor("conv2") == 1 })
 	if got, _ := f.lastSend(t)["text"].(string); !strings.Contains(got, "on-p0") || !strings.Contains(got, "p0") {
 		t.Fatalf("first delivered = %q, want on-p0 with priority banner", got)
 	}

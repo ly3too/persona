@@ -826,7 +826,7 @@ func (b *superviseBook) setQueuedLocked(to string, list []superviseSignal) {
 }
 
 // digestRelayMsg is the relay a digest of kept made at now goes out as, before its text and signals are filled in.
-// The revalidation partition and the send both decide on it, so they hold it to the same owner-presence window.
+// The revalidation partition and the send both decide on it, so they apply the same owner-turn and rate holds.
 func digestRelayMsg(kept []superviseSignal, now time.Time) relayMsg {
 	return relayMsg{
 		From: superviseTool, FromTitle: "督办", Tool: superviseTool, At: now.UTC(), Urgent: anyDecision(kept),

@@ -855,8 +855,9 @@ func TestExtensionEventRefusedForGoodDoesNotClogTheQueue(t *testing.T) {
 	}
 }
 
-// Queued extension events still wait out the active owner turn (ownerTurns), then deliver without being held for the
-// post-turn ownerPresentFor window (#18288), while rate-limit Due and ordinary relays remain unchanged.
+// Queued extension events wait out the active owner turn (ownerTurns), then deliver without being held for the
+// post-turn ownerPresentFor window (#18288). Since #27768 no relay waits for that window: ordinary and supervision
+// relays wait for the same turn and are eligible once it ends too, while rate-limit Due still applies.
 func TestExtensionEventHoldLockedWaitsForOwnerTurnNotPresenceWindow(t *testing.T) {
 	presenceTimes(t, 2*time.Minute, 5*time.Minute)
 	b := &relayBook{st: relayState{Queue: map[string][]relayMsg{}}}
@@ -865,43 +866,43 @@ func TestExtensionEventHoldLockedWaitsForOwnerTurnNotPresenceWindow(t *testing.T
 
 	extMsg := relayMsg{Tool: extensionEventTool, From: "example-monitor", Key: "status", At: now}
 	ordMsg := relayMsg{Tool: "conversation_send", At: now}
-	supMsg := relayMsg{Tool: superviseTool, At: now}
-
-	// While ownerTurns is armed (before working is seen), extension events wait for the turn gate.
-	if got, want := b.holdLocked("conv1", extMsg, now, false), ownerTurnStartWait-30*time.Second; got != want {
-		t.Fatalf("armed ownerTurns: holdLocked=%s, want %s", got, want)
+	held := func(phase string, want time.Duration) {
+		t.Helper()
+		for _, msg := range []relayMsg{extMsg, ordMsg, {Tool: superviseTool, At: now}} {
+			if got := b.holdLocked("conv1", msg, now, false); got != want {
+				t.Fatalf("%s: %s held %s, want %s", phase, msg.Tool, got, want)
+			}
+		}
 	}
-	// Once the owner turn is seen working, extension events wait for the round to finish.
+	// While ownerTurns is armed (before working is seen), every relay waits for the turn gate.
+	held("armed ownerTurns", ownerTurnStartWait-30*time.Second)
+	// Once the owner turn is seen working, they wait for the round to finish.
 	b.ownerRoundsSeenLocked([]proto.Session{{SessionID: "conv1", Status: proto.StatusWorking}}, now)
-	if got, want := b.holdLocked("conv1", extMsg, now, false), ownerTurnMax-30*time.Second; got != want {
-		t.Fatalf("working ownerTurns: holdLocked=%s, want %s", got, want)
-	}
-	// When the round ends, ownerPresentFor still holds ordinary and supervision relays, but not extension events.
+	held("working ownerTurns", ownerTurnMax-30*time.Second)
+	// When the round ends, none is held although the owner spoke 30 seconds ago (ownerPresentFor is 2 minutes).
 	b.ownerRoundsSeenLocked([]proto.Session{{SessionID: "conv1", Status: proto.StatusDone}}, now)
-	if got := b.holdLocked("conv1", extMsg, now, false); got != 0 {
-		t.Fatalf("post-turn extension event held %s, want 0", got)
-	}
-	if got, want := b.holdLocked("conv1", ordMsg, now, false), 90*time.Second; got != want {
-		t.Fatalf("post-turn ordinary relay held %s, want %s", got, want)
-	}
-	if got, want := b.holdLocked("conv1", supMsg, now, false), 90*time.Second; got != want {
-		t.Fatalf("post-turn supervision relay held %s, want %s", got, want)
-	}
+	held("post-turn", 0)
 	// Rate-limit Due still applies to extension events.
 	dueMsg := extMsg
 	dueMsg.Due = now.Add(20 * time.Second)
 	if got, want := b.holdLocked("conv1", dueMsg, now, false), 20*time.Second; got != want {
 		t.Fatalf("rate-limited extension event held %s, want %s", got, want)
 	}
-	// pickLocked skips ordinary relays held by ownerPresentFor and picks the queued extension event immediately.
+	// pickLocked goes by rank, then queue order: the ordinary relay queued first goes first, with no wait.
 	b.st.Queue["conv1"] = []relayMsg{ordMsg, extMsg}
-	if i, wait := b.pickLocked("conv1", false, now, false); i != 1 || wait != 0 {
-		t.Fatalf("pickLocked=%d wait=%s, want index 1 wait 0", i, wait)
+	if i, wait := b.pickLocked("conv1", false, now, false); i != 0 || wait != 0 {
+		t.Fatalf("pickLocked=%d wait=%s, want index 0 wait 0", i, wait)
+	}
+	// A new owner message arms the gate again: neither goes until that round ends.
+	b.ownerSpokeLocked("conv1", now)
+	if i, wait := b.pickLocked("conv1", false, now, false); i != -1 || wait != ownerTurnStartWait {
+		t.Fatalf("pickLocked=%d wait=%s during the owner turn, want -1 and %s", i, wait, ownerTurnStartWait)
 	}
 }
 
-// End to end: an extension event arriving during an active owner turn queues without interrupting the turn, then
-// delivers immediately once the turn ends even while ownerPresentFor is still active; ordinary relays stay held.
+// End to end: an extension event arriving during an active owner turn queues without interrupting the turn. Once it
+// ends the queue goes in one message per turn while ownerPresentFor is still active (#27768): the ordinary relay
+// queued first at that boundary, the extension event at the next.
 func TestExtensionEventDeliversWhenOwnerTurnEndsInsidePresenceWindow(t *testing.T) {
 	presenceTimes(t, time.Hour, time.Hour)
 	ownerTurnTimes(t, time.Hour, time.Hour)
@@ -937,22 +938,19 @@ func TestExtensionEventDeliversWhenOwnerTurnEndsInsidePresenceWindow(t *testing.
 		t.Fatalf("unexpected delivery during working turn: sent=%d queue=%d", f.sent(), len(queueOf(s, "conv1")))
 	}
 
-	// Owner turn finishes while ownerPresentFor (1h) is still active: extension event delivers immediately,
-	// while the ordinary relay remains queued behind ownerPresentFor.
+	// Owner turn finishes while ownerPresentFor (1h) is still active: the queue head goes in without waiting for it.
 	done := proto.Session{SessionID: "conv1", MachineID: "server", Assistant: true, Status: proto.StatusDone}
 	f.setSessions("server", done)
 	s.setSessions("server", []proto.Session{done})
-
-	waitFor(t, "queued extension event delivered after owner turn ends", func() bool {
-		return f.sent() == 1 && !drainingNow(s, "conv1")
-	})
-	assertSentSource(t, f, &proto.MessageSource{Kind: proto.SourceExtension, Title: "Example Monitor"})
-	if text, _ := f.lastSend(t)["text"].(string); !strings.Contains(text, "Interactive state resumed") {
-		t.Fatalf("unexpected delivered text: %s", text)
-	}
-	q := queueOf(s, "conv1")
-	if len(q) != 1 || q[0].Tool != "conversation_send" {
-		t.Fatalf("ordinary relay should remain held by ownerPresentFor, got queue=%+v", q)
+	for i, want := range []*proto.MessageSource{{Kind: proto.SourceConversation, ConversationID: "conv2", Title: "Side"},
+		{Kind: proto.SourceExtension, Title: "Example Monitor"}} {
+		waitFor(t, "one queued relay per turn end", func() bool { return f.sent() == i+1 && len(queueOf(s, "conv1")) == 1-i && !drainingNow(s, "conv1") })
+		assertSentSource(t, f, want)
+		if text, _ := f.lastSend(t)["text"].(string); !strings.Contains(text, []string{"ordinary waiting", "Interactive state resumed"}[i]) {
+			t.Fatalf("unexpected delivered text: %s", text)
+		}
+		s.setSessions("server", []proto.Session{working}) // the delivered relay's turn runs and ends
+		s.setSessions("server", []proto.Session{done})
 	}
 }
 
