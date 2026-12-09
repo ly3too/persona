@@ -453,11 +453,14 @@ func parseCodexExecOutput(out string) codexExecOut {
 	return res
 }
 
+// codexStderrText is what codex printed on stderr besides JSON, without the two warnings of the shell it runs in when
+// there is no terminal: the error summary would pick them over codex's own error (#22303). When nothing else is left,
+// the caller reports the exit status.
 func codexStderrText(out string) string {
 	var lines []string
 	for line := range strings.SplitSeq(textfmt.StripTerminalEscapes(out), "\n") {
 		line = strings.TrimSpace(line)
-		if line != "" && !json.Valid([]byte(line)) {
+		if line != "" && !json.Valid([]byte(line)) && !isNoTerminalWarning(line) {
 			lines = append(lines, line)
 		}
 	}

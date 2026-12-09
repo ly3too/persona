@@ -85,6 +85,12 @@ func isShellStartupNoise(line string) bool {
 		line == `See "man sudo_root" for details.` {
 		return true
 	}
+	return isNoTerminalWarning(line)
+}
+
+// isNoTerminalWarning: line is one of the two warnings an interactive shell prints when it has no terminal (a node run
+// as a daemon, CI): "<shell>: no job control in this shell" and "<shell>: cannot set terminal process group (N): …".
+func isNoTerminalWarning(line string) bool {
 	shell, msg, ok := strings.Cut(line, ": ")
 	if !ok || shell == "" || strings.ContainsAny(shell, " \t") {
 		return false
