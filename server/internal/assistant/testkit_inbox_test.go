@@ -1041,6 +1041,11 @@ func onlyCall(t *testing.T, calls []capturedCall) capturedCall {
 	return calls[0]
 }
 
+// taskLinkJudgeCalls keeps only the judge's calls: late Agent tab/background naming can share the capture server under load.
+func taskLinkJudgeCalls(calls []capturedCall) []capturedCall {
+	return slices.DeleteFunc(calls, func(c capturedCall) bool { return !strings.Contains(c.System, `"task_id"`) })
+}
+
 // sourceOf is a connector as a round names it (what the inbox may ask of it), without its things.
 func sourceOf(c connector.Connector) assistantwire.InboxSource {
 	src := assistantwire.InboxSource{ID: c.ID(), Name: c.Name(), MetaDescription: strings.TrimSpace(c.Manifest().MetaDescription)}

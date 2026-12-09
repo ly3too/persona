@@ -57,7 +57,7 @@ func TestInboxTaskRecheckDraft(t *testing.T) {
 	if string(rawJSON(before)) != string(rawJSON(after)) || !it.open() || it.Handling.State != HandlingDone || it.Suggestion.Version != 3 {
 		t.Fatalf("processing changed: %+v / %+v / %+v", it.Agent, it.Handling, it.Suggestion)
 	}
-	c := onlyCall(t, calls())
+	c := onlyCall(t, taskLinkJudgeCalls(calls()))
 	if !strings.Contains(c.User, todo.ID) || !strings.Contains(c.User, todo.Notes) || !strings.Contains(c.User, it.Context) {
 		t.Fatalf("the judge did not see the task and original event evidence: %s", c.User)
 	}
@@ -71,8 +71,8 @@ func TestInboxTaskRecheckDraft(t *testing.T) {
 		t.Fatal("unconfirmed suggested link wrote a feedMessage card to the task conversation")
 	}
 	it.Agent.TodoID = todo.ID
-	if code, out = inboxCall(t, h.routes(), "POST", path, ""); code != 200 || out["status"] != "existing" || len(calls()) != 1 {
-		t.Fatalf("repeat: %d %+v, model calls %d", code, out, len(calls()))
+	if code, out = inboxCall(t, h.routes(), "POST", path, ""); code != 200 || out["status"] != "existing" || len(taskLinkJudgeCalls(calls())) != 1 {
+		t.Fatalf("repeat: %d %+v, model calls %d", code, out, len(taskLinkJudgeCalls(calls())))
 	}
 }
 
@@ -103,8 +103,8 @@ func TestInboxTaskRecheckUnmatchedAndUnavailable(t *testing.T) {
 			if code != tc.code || tc.status != "" && out["status"] != tc.status || stateOf(h, it) != before {
 				t.Fatalf("recheck: %d %+v; changed=%v", code, out, stateOf(h, it) != before)
 			}
-			if (tc.name == "disabled" || tc.name == "closed") && len(calls()) != 0 {
-				t.Fatal("an ineligible item called the model")
+			if (tc.name == "disabled" || tc.name == "closed") && len(taskLinkJudgeCalls(calls())) != 0 {
+				t.Fatal("an ineligible item called the judge model")
 			}
 		})
 	}
@@ -210,7 +210,7 @@ func TestInboxTaskRecheckAllOpenCandidates(t *testing.T) {
 	if err != nil || code != 200 || out.Status != "suggested" {
 		t.Fatalf("old open task was lost: %d %+v %v", code, out, err)
 	}
-	input := onlyCall(t, calls()).User
+	input := onlyCall(t, taskLinkJudgeCalls(calls())).User
 	if strings.Contains(input, ids[0]) {
 		t.Fatal("the judge was shown a closed task")
 	}

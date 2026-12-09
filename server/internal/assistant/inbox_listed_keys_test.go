@@ -50,6 +50,7 @@ var listedDrops = map[string]string{
 	"reply_instruction":       "#11901: durable owner rewrite provenance, not another client-visible chain entry",
 	"rejected_reply_draft":    "#11901: rejected on-demand exact-text provenance, not a client draft",
 	"rejected_reply_drafts":   "#11901: every rejected on-demand exact text, not client drafts",
+	"visibility_content_refs": "internal visibility provenance for merged and undone content, not client content",
 	"title_by":                "who wrote the title (inbox_follow.go): kept, not listed",
 	// Kept so that Undo of a merge puts the title back (inbox_merge_title.go).
 	"pre_merge_title":    "kept for Undo of a merge",
@@ -80,6 +81,7 @@ var listedDrops = map[string]string{
 	"agent.wake":                   "whether those notes start a turn",
 	"agent.sent_of":                "Last when Persona sent a confirmed reply",
 	"agent.lost":                   "conversations found gone",
+	"agent.recovery_attempts":      "server-side backoff counter for recovering a dead processing conversation, not a client field",
 	"agent.processing_turn":        "the latest prompt issued to the processing conversation",
 	"agent.interrupted_by_disable": "whether the off transition interrupted unfinished work, for one recovery pass",
 	"agent.deferred_at":            "when a held wake joined the eligibility queue",
@@ -103,18 +105,8 @@ var listedDrops = map[string]string{
 // listedDropsOpenPRs are paths open PRs add to the item and leave out of the list: listed here so those PRs merge
 // without touching this file. Move an entry to listedDrops when its PR lands; drop it when the PR closes.
 var listedDropsOpenPRs = map[string]string{
-	"visibility_content_refs":              "#11902: internal visibility provenance for merged and undone content, not client content",
-	"tier_was":                             "#4512: what the item had before the user moved it, for Undo",
-	"reply_approval":                       "#9790, #10580, #10587: the overdue reply reminder's receipt",
-	"reply_content_sources":                "#11901: internal member-text provenance for reply-policy scope after merge and Undo",
-	"reply_context_truncated":              "#11901: internal incomplete-classification-input marker, not client content",
-	"reply_instruction":                    "#11901: durable owner rewrite provenance, not another client-visible chain entry",
-	"rejected_reply_draft":                 "#11901: rejected on-demand exact-text provenance, not a client draft",
-	"rejected_reply_drafts":                "#11901: every rejected on-demand exact text, not client drafts",
-	"suggestion.on_demand":                 "#11901: distinguishes an on-demand generated draft from owner-authored text",
-	"suggestion.reply_publication_pending": "#11901: internal two-phase durable-publication marker",
-	"suggestion.reply_instruction":         "#11901: binds authorization to the exact instructed generated text",
-	"suggestion.reply_publication_failed":  "#11901: fail-closed unpublished-model-text tombstone, not client content",
+	"tier_was":       "#4512: what the item had before the user moved it, for Undo",
+	"reply_approval": "#9790, #10580, #10587: the overdue reply reminder's receipt",
 }
 
 // listed() lists every key of a filled item but listedDrops, adds none, and computes the keys it owns (status, now,
