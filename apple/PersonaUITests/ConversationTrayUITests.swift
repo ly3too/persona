@@ -30,7 +30,8 @@ final class ConversationTrayUITests: XCTestCase {
         defer { app.terminate() }
         let running = app.buttons["action-bar.running"]
         XCTAssertTrue(running.waitForExistence(timeout: 20), "no In Progress entry:\n\(app.debugDescription)")
-        XCTAssertTrue(running.label.contains("5"), "In Progress shows the tray's 5 groups: \(running.label)")
+        let n = try trayCount(hub)
+        XCTAssertTrue(running.label.contains("\(n)"), "In Progress shows the tray's \(n) groups: \(running.label)")
         let parked = app.buttons["action-bar.parked"], review = app.buttons["action-bar.review"]
         XCTAssertTrue(parked.waitForExistence(timeout: 10), "no Parked entry:\n\(app.debugDescription)")
         XCTAssertTrue(review.exists, "no Persona reviewing entry")
@@ -81,6 +82,20 @@ final class ConversationTrayUITests: XCTestCase {
             }
         }
         app?.terminate()
+    }
+
+    /// The number the hub's tray gives In Progress in the to-do conversation (its feed answer's `tray.entries.running.n`).
+    private func trayCount(_ hub: String) throws -> Int {
+        let id = Self.conversation.split(separator: "/").last.map(String.init) ?? ""
+        var request = URLRequest(url: URL(string: hub + "/api/v1/assistant/conversations/\(id)/feed")!)
+        request.setValue("Bearer mock", forHTTPHeaderField: "Authorization")
+        var body: Data?
+        let done = expectation(description: "feed")
+        URLSession.shared.dataTask(with: request) { data, _, _ in body = data; done.fulfill() }.resume()
+        wait(for: [done], timeout: 10)
+        let answer = try JSONSerialization.jsonObject(with: try XCTUnwrap(body)) as? [String: Any]
+        let entries = (answer?["tray"] as? [String: Any])?["entries"] as? [String: Any]
+        return try XCTUnwrap((entries?["running"] as? [String: Any])?["n"] as? Int, "the mock sent no tray")
     }
 
     /// The to-do conversation, from a reset hub.

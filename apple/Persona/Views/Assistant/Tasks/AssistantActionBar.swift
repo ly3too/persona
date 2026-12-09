@@ -387,8 +387,8 @@ nonisolated enum AssistantEntries {
         // failed starts whose work is covered by a related active or finished to-do: closed, as the To-dos page has them (#3713, #21809)
         let superseded = TodoTriageLogic.supersededFailedStarts(todos, now: now, views: views)
         let activeSubtasks = TodosLogic.activeSubtaskStatuses(in: todos, lookup: lookup, views: views)
-        for todo in todos {
-            guard let when = at[todo.id] else { continue }
+        // in the web's slot order (oldest card first, then slot id), so rows its sorts call equal keep the web's order
+        for (todo, when, _) in slotOrder {
             let isSuperseded = superseded.contains(todo.id) || views[todo.id]?.isSuperseded == true
             let active = (todo.doneAt != nil || isSuperseded) ? [] : todo.activeAgents
             let own = active.filter { home[pair($0.machineID, $0.sessionID)] == todo.id }
