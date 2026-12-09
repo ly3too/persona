@@ -735,7 +735,10 @@ func (s *Service) a2aLaunch(ctx context.Context, st a2aStore, t *a2aTask) error 
 		if launchCopy.Resolved != nil {
 			resolved = *launchCopy.Resolved
 		} else {
-			ceiling, ceilingSource := s.callerCapabilityCeiling(ctx, from.Machine, from.Session)
+			ceiling, ceilingSource := launchCopy.CallerCeiling, launchCopy.CallerCeilingSource
+			if ceiling == "" {
+				ceiling, ceilingSource = s.callerCapabilityCeiling(ctx, from.Machine, from.Session)
+			}
 			resolved, _, err = s.models().ResolveLaunch(ctx, models.LaunchResolveReq{
 				Draft: assistantwire.LaunchDraftInput{
 					Machine: mid, Workdir: launchCopy.CWD, Branch: launchCopy.Branch, Preset: launchCopy.Tier,

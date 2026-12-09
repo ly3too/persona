@@ -1177,7 +1177,7 @@ func (s *Service) hasPlanSupervisionRole(ctx context.Context, machine, sessionID
 	return false
 }
 
-func (s *Service) callerCapabilityCeiling(ctx context.Context, machine, sessionID string) (string, string) {
+func (s *Service) callerCapabilityCeiling(ctx context.Context, machine, sessionID string, assistantEntry ...bool) (string, string) {
 	if sessionID == "" {
 		return "full", "assistant_default"
 	}
@@ -1208,7 +1208,8 @@ func (s *Service) callerCapabilityCeiling(ctx context.Context, machine, sessionI
 			c, ok = s.session(ctx, home, sessionID)
 		}
 	}
-	trusted := s.isMain(ctx, sessionID) || s.isLeader(ctx, sessionID) || ok && c.Assistant
+	trustEntry := len(assistantEntry) > 0 && assistantEntry[0] && !s.dispatchedAgent(ctx, machine, sessionID)
+	trusted := trustEntry || s.isMain(ctx, sessionID) || s.isLeader(ctx, sessionID) || ok && c.Assistant
 	mode := ""
 	if ok {
 		mode = c.PermissionMode
@@ -1217,7 +1218,7 @@ func (s *Service) callerCapabilityCeiling(ctx context.Context, machine, sessionI
 }
 
 func (s *Service) planCallerCapabilityCeiling(ctx context.Context, machine, sessionID string) int {
-	level, _ := s.callerCapabilityCeiling(ctx, machine, sessionID)
+	level, _ := s.callerCapabilityCeiling(ctx, machine, sessionID, true)
 	return dispatchcap.PlanCeilingRank(level)
 }
 

@@ -482,6 +482,7 @@ func testReusedWritableTaskKeepsApproval(t *testing.T, report bool) {
 				}
 				s, f := newTaskServiceOn(t, store)
 				f.ownModels = true
+				f.hello.Locale = "en"
 				setSettings(t, s, func(v *Settings) { v.Main = "reuse-chat" })
 				e := &todoEnv{t: t, s: s, f: f}
 				todo, err := s.createTodo(ctx, "Inspect and then fix", "", "reuse-chat", "")

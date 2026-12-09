@@ -140,6 +140,24 @@ func RequiredTaskCeiling(readonly bool, permission, capability string, callerByp
 	return "workspace"
 }
 
+// PermissionModeRank orders the explicit permission modes for A2A escalation checks. Unknown modes fail closed.
+func PermissionModeRank(mode string) (int, bool) {
+	switch mode {
+	case "plan":
+		return 0, true
+	case "default":
+		return 1, true
+	case "acceptEdits":
+		return 2, true
+	case "auto":
+		return 3, true
+	case "bypassPermissions":
+		return 4, true
+	default:
+		return -1, false
+	}
+}
+
 // DisplayCapability renders the capability a receipt should name. A workspace launch that starts in plan mode is the
 // explicit plan posture to the caller, even though its canonical authority remains workspace. A readonly launch keeps
 // "readonly" (and usually also reports permission_mode=plan).

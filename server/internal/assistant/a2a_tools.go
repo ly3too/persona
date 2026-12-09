@@ -481,6 +481,7 @@ func (s *Service) resolveA2ALaunch(ctx context.Context, cfg assistantwire.A2ACon
 		return nil
 	}
 	ceiling, ceilingSource := s.callerCapabilityCeiling(ctx, caller.Machine, caller.Session)
+	launch.CallerCeiling, launch.CallerCeilingSource = ceiling, ceilingSource
 	if launch.PermissionMode != "" {
 		mode, err := s.a2aLaunchPermissionMode(ctx, caller, launch.PermissionMode)
 		if err != nil {

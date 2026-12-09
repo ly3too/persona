@@ -37,7 +37,7 @@ func TestDispatchReadonlyPreToolExecutionGuard(t *testing.T) {
 	n.state.update(sid, func(v *sessionState) bool { v.DispatchReadonly = false; return true })
 	check("Bash", "echo x > /work/repo/out.txt", false)
 
-	settings := hookSettingsForOS("linux", "/usr/bin/persona", false)
+	settings := hookSettingsForOS("linux", "/usr/bin/persona", "", false)
 	raw, err := json.Marshal(settings)
 	if err != nil {
 		t.Fatal(err)

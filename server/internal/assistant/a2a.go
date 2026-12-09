@@ -109,12 +109,16 @@ type a2aLaunch struct {
 	Tier           string                            `json:"tier,omitempty"` // the Agent preset the caller named; a retry by message_id names it too
 	Resolved       *assistantwire.ResolvedLaunchWire `json:"resolved,omitempty"`
 	PermissionMode string                            `json:"permission_mode,omitempty"`
-	Pending        bool                              `json:"pending"`
-	Dispatch       bool                              `json:"dispatch,omitempty"`
-	Subagent       bool                              `json:"subagent,omitempty"`
-	Branch         string                            `json:"branch,omitempty"`
-	Title          string                            `json:"title,omitempty"`
-	PromptHash     string                            `json:"prompt_hash,omitempty"`
+	// CallerCeiling/Source capture the authority resolved in the originating request, including its live source
+	// permission, before asynchronous delivery runs without that request context.
+	CallerCeiling       string `json:"caller_ceiling,omitempty"`
+	CallerCeilingSource string `json:"caller_ceiling_source,omitempty"`
+	Pending             bool   `json:"pending"`
+	Dispatch            bool   `json:"dispatch,omitempty"`
+	Subagent            bool   `json:"subagent,omitempty"`
+	Branch              string `json:"branch,omitempty"`
+	Title               string `json:"title,omitempty"`
+	PromptHash          string `json:"prompt_hash,omitempty"`
 }
 
 type a2aTask struct {
@@ -457,6 +461,9 @@ func (s *Service) a2aStart(ctx context.Context, st a2aStore, cfg assistantwire.A
 			}
 			launch.PermissionMode = mode
 		}
+		if launch.CallerCeiling == "" {
+			launch.CallerCeiling, launch.CallerCeilingSource = s.callerCapabilityCeiling(ctx, c.Ref.Machine, c.Ref.Session)
+		}
 		to.Session = newStartSessionID()
 		s.dispatch.admit.Lock()
 		defer s.dispatch.admit.Unlock()
@@ -539,28 +546,9 @@ func (s *Service) a2aStart(ctx context.Context, st a2aStore, cfg assistantwire.A
 	return out, err
 }
 
-// a2aPermissionRank assigns an explicit privilege rank to every supported permission mode.
-// Unknown or unmapped modes return (_, false) and fail closed — never silently treated as plan.
-func a2aPermissionRank(mode string) (int, bool) {
-	switch mode {
-	case "plan":
-		return 0, true
-	case "default":
-		return 1, true
-	case "acceptEdits":
-		return 2, true
-	case "auto":
-		return 3, true
-	case "bypassPermissions":
-		return 4, true
-	default:
-		return -1, false
-	}
-}
-
 func (s *Service) a2aLaunchPermissionMode(ctx context.Context, caller a2aRef, requested string) (string, error) {
 	requested = strings.TrimSpace(requested)
-	reqRank, ok := a2aPermissionRank(requested)
+	reqRank, ok := dispatchcap.PermissionModeRank(requested)
 	if !ok || !slices.Contains(proto.PermissionModes, requested) {
 		return "", fmt.Errorf("%w: unsupported permission_mode %q", errA2AInvalid, requested)
 	}

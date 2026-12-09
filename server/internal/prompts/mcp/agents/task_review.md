@@ -1,4 +1,4 @@
-Review done_when and findings. Uncovered scope: needs_user or deferred_scope. Waits: evidence.wake_on/.watch; else timer. Non-main: accept/cancel. Internal date delay: owner consent first.{{template "shared/proposal_follow_up" .}}{{template "shared/mcp_language" .}}
+Review criteria/findings. Uncovered scope: needs_user/deferred_scope. Wait via evidence.wake_on/.watch or timer. Non-main: accept/cancel. Date delay needs owner consent.{{template "shared/proposal_follow_up" .}}{{template "shared/mcp_language" .}}
 
 ```json
 {
@@ -175,7 +175,7 @@ Review done_when and findings. Uncovered scope: needs_user or deferred_scope. Wa
       "type": "boolean",
       "description": "close silently"
     },
-    "delivery_review_key": { "type":"string", "description":"Latest changed-delivery review request key; preserves owner Pass" },
+    "delivery_review_key": { "type":"string", "description":"Changed-delivery review key" },
     "user_check": {
       "type": "boolean",
       "description": "owner Pass"
@@ -183,7 +183,7 @@ Review done_when and findings. Uncovered scope: needs_user or deferred_scope. Wa
     "deferred_scope": {
       "type": "string",
       "maxLength": 600,
-      "description": "Accepted only. Without follow_up_todo_id: keep an open needs_user decision if user_check is false; else guided rejects, model-led advises."
+      "description": "Accepted only: keep needs_user if user_check=false; else guide rejects/model-led advises."
     },
     "follow_up_todo_id": { "type": "string" },
     "reversible": {
@@ -198,8 +198,8 @@ Review done_when and findings. Uncovered scope: needs_user or deferred_scope. Wa
           "enum": ["person_reply", "merge_review", "external_event", "date", "watch"]
         },
         "target": {"type": "string", "maxLength": 200},
-        "wake": {"type": "string", "maxLength": 600, "description": "change ending wait"},
-        "next_actor": {"type": "string", "enum": ["external", "internal", "owner"], "description": "internal date: consent; owner: needs_user"},
+        "wake": {"type": "string", "maxLength": 600, "description": "ending wait"},
+        "next_actor": {"type": "string", "enum": ["external", "internal", "owner"], "description": "date consent; owner needs_user"},
         "url": {"type": "string", "maxLength": 2000},
         "interaction_id": {"type": "string", "maxLength": 200},
         "pr_event": {
@@ -272,7 +272,7 @@ Review done_when and findings. Uncovered scope: needs_user or deferred_scope. Wa
           "description": "exact lark-cli ids"
         }
       },
-      "description": "parked: watch polls; wake_on for replies"
+      "description": "watch polls; wake_on for replies"
     }
   }
 }

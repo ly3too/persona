@@ -61,7 +61,7 @@ func a2aExecFixture(t *testing.T) (*Service, *a2aExecTestHub, *memA2AStore) {
 		{ID: "mac", Name: "Mac", Home: "/home/mac", Online: true, Reachable: true, ClaudeVersion: "2.1.0"},
 		{ID: "box", Name: "Box", Home: "/home/box", Online: true, Reachable: true, ClaudeVersion: "2.1.0"},
 	}
-	f.sessions["mac"] = []proto.Session{{SessionID: "caller-0001", Assistant: true, Title: "Caller", Status: proto.StatusWorking, Agent: "claude", PermissionMode: "bypassPermissions"}}
+	f.sessions["mac"] = []proto.Session{{SessionID: "caller-0001", Title: "Caller", Status: proto.StatusWorking, Agent: "claude"}}
 	f.sessions["box"] = []proto.Session{{SessionID: "target-0001", Title: "Target", Status: proto.StatusIdle, Agent: "codex"}}
 	h := &a2aExecTestHub{
 		a2aTestHub: &a2aTestHub{fakeHub: f},
@@ -471,7 +471,6 @@ func TestA2ALaunchAndDispatchStartExecutable(t *testing.T) {
 			t.Run(mode+"/"+tc.name, func(t *testing.T) {
 				s, h, st := a2aExecFixture(t)
 				h.fakeModel(t)
-				setSettings(t, s, func(v *Settings) { v.Main = "caller-0001" })
 				on := true
 				h.hello.Agents.Dispatch.Enabled = &on
 				h.startReply = func(args map[string]any, row *proto.Session) *proto.StartInstead {
