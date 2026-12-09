@@ -291,6 +291,7 @@ func TestReadonlyTaskExitPlanModeDoesNotAskUser(t *testing.T) {
 		t.Run(fmt.Sprintf("reuse=%v", reuse), func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				s, f := readonlyTaskService(t)
+				f.hello.Locale = "en"
 				task := readonlyTestTask("")
 				if reuse {
 					todo, err := s.createTodo(context.Background(), "Inspect", "", "readonly-chat", "")
@@ -537,7 +538,8 @@ func testReusedWritableTaskKeepsApproval(t *testing.T, report bool) {
 					t.Fatalf("historical plan was lost: %v", err)
 				}
 				if backend == "restart" {
-					s, _ = newTaskServiceOn(t, store)
+					s, f = newTaskServiceOn(t, store)
+					f.hello.Locale = "en"
 					setSettings(t, s, func(v *Settings) { v.Main = "reuse-chat" })
 				}
 				callCtx, cancel := context.WithCancel(ctx)
@@ -597,7 +599,8 @@ func testReusedWritableTaskKeepsApproval(t *testing.T, report bool) {
 					return false
 				})
 				if backend == "restart" {
-					s, _ = newTaskServiceOn(t, store)
+					s, f = newTaskServiceOn(t, store)
+					f.hello.Locale = "en"
 					setSettings(t, s, func(v *Settings) { v.Main = "reuse-chat" })
 				}
 				denyCtx, stop := context.WithTimeout(ctx, time.Second)

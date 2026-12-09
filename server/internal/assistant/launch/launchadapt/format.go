@@ -338,9 +338,9 @@ func formatReadonlyFailure(d assistantwire.LaunchFailureDetail, c assistantwire.
 		}
 	}
 	launcher := cmp.Or(strings.TrimSpace(c.Asked), d.Runtime)
-	key := "assistant-tasks.readonly_launcher_unsupported_dispatch"
-	if c.EntryPoint == "task_plan" {
-		key = "assistant-tasks.readonly_launcher_unsupported"
+	key := "assistant-tasks.readonly_launcher_unsupported"
+	if c.EntryPoint != "" && c.EntryPoint != "task_plan" {
+		key = "assistant-tasks.readonly_launcher_unsupported_dispatch"
 	}
 	slices.Sort(alts)
 	alts = slices.Compact(alts)
