@@ -11,11 +11,12 @@ import SwiftUI
 // Persona told you (silent and held notifications included) is the Inbox's History tab (#22964), not an entry here: the
 // bar holds only what needs you or is under way.
 
-/// One of the bar's entries, and the tray it opens. To Verify appears while there are `user_check` items to verify
-/// (or its tray is open); Finished appears on the bar only while its tray is open (reachable from any open tray header);
-/// Summary, last, while the conversation has a progress summary the hub pins (#25535, `SummaryCard`).
+/// One of the bar's entries, and the tray it opens, in the web's order. To Verify, Parked and Persona reviewing appear
+/// while they have rows (or their tray is open; the last two since #27118, #25810 D1); Finished appears on the bar only
+/// while its tray is open (reachable from any open tray header); Summary, last, while the conversation has a progress
+/// summary the hub pins (#25535, `SummaryCard`).
 nonisolated enum ActionTray: String, CaseIterable, Identifiable, Sendable {
-    case needsYou = "needs-you", running, verify, finished, summary
+    case needsYou = "needs-you", running, verify, parked, review, finished, summary
 
     var id: String { rawValue }
 }
@@ -108,6 +109,14 @@ nonisolated enum AssistantEntries {
         var running: [Row] = []
         /// Open tasks with no progress for 48 hours and nothing running: folded under In Progress, not counted.
         var shelved: [Row] = []
+        /// Tasks that wait on something outside (the hub's wait, an open pull request, a parked review), and the idle
+        /// subtasks of one: the Parked entry, the web's (#27118, #25810 D1).
+        var parked: [Row] = []
+        /// Tasks waiting for their supervisor's review, at any age: the Persona reviewing entry, the web's (#27118,
+        /// #25810 D1). A review no longer moves to Needs You after an hour.
+        var review: [Row] = []
+        /// Persona reviewing's rows the To-dos page does not count open: listed, not counted (the hub's `uncounted`).
+        var reviewUncounted: Set<String> = []
         /// Handed-out tasks that finished in the last 24 hours (`TodoTriageLogic.justDone`, the To-dos page's Just
         /// Finished window), seen or not, newest finished first: the Finished entry (#10922). How a task ended is told
         /// here, not by a card in the chat (#8237). Not open work: its count is its rows. Until #10922 only the unseen
@@ -221,21 +230,6 @@ nonisolated enum AssistantEntries {
         return now.timeIntervalSince(completedAt) < 24 * 3600 && (todo.seenAt.map { $0 < completedAt } ?? true)
     }
 
-    /// How long a task's review is its supervisor's alone (docs/assistant/unified-entry.md "Needs you and In progress"):
-    /// past it the review is overdue and the task is the owner's, under Needs You. The web's `REVIEW_OVERDUE_MS`.
-    static let reviewOverdueAfter: TimeInterval = 60 * 60
-
-    /// The task waits for its supervisor's review, which is not the owner's to do yet (the web's `supervisorReviewing`):
-    /// open, in `pending_review` for less than `reviewOverdueAfter`. False past that, and when the hub does not say since
-    /// when (an older hub): the review is then the owner's, as it was. An open ask or an asking Agent is the owner's
-    /// whatever this says. An owner hold its Agent reported that the supervisor has not read yet (#13191) is the
-    /// supervisor's however old.
-    static func supervisorReviewing(_ todo: TodoItem, now: Date) -> Bool {
-        if todo.doneAt == nil, todo.delivery?.heldForSupervisor == true { return true }
-        guard todo.doneAt == nil, todo.supervision?.state == "pending_review", let since = todo.supervision?.pendingSince else { return false }
-        return now.timeIntervalSince(since) < reviewOverdueAfter
-    }
-
     /// Whether an open `user_check` task carries an urgent owner decision or question rather than a calm verification.
     static func userCheckEscalates(_ todo: TodoItem) -> Bool {
         guard let ask = openAsk(todo) else { return false }
@@ -248,9 +242,9 @@ nonisolated enum AssistantEntries {
         todo.doneAt == nil && todo.reviewState == .userCheck && !userCheckEscalates(todo)
     }
 
-    /// The task waits for the user's decision or review (the web's `taskAwaitsDecision`): an open task's ask, or its
-    /// supervisor's `needs_user` on an open task, or a `pending_review` that is the owner's: one waiting an hour or more,
-    /// or one the hub gives no start for. A younger review is its supervisor's. Plain `user_check` tasks route to the
+    /// The task waits for the user's decision (the web's `taskAwaitsDecision`): an open task's ask, or its supervisor's
+    /// `needs_user` on an open task. A review waiting for its supervisor is Persona reviewing at any age (#25810 D1; it
+    /// moved to Needs You after an hour before #27118). Plain `user_check` tasks route to the
     /// calm `verify` bucket unless they carry an urgent owner decision (`userCheckEscalates`). A finished task never waits,
     /// whatever ask it still carries: the hub's To-dos triage files it with the finished ones, and its row here has
     /// nothing to answer (`TodoItem.openAsk` is nil once it is done), so it would keep the badge up for good (#12974).
@@ -258,8 +252,41 @@ nonisolated enum AssistantEntries {
         guard todo.doneAt == nil else { return false }
         if todo.reviewState == .userCheck { return userCheckEscalates(todo) }
         if openAsk(todo) != nil { return true }
-        let state = todo.supervision?.state
-        return state == "needs_user" || (state == "pending_review" && !supervisorReviewing(todo, now: now))
+        return todo.supervision?.state == "needs_user"
+    }
+
+    /// The task waits for its supervisor's review and nothing of it runs (the web's `underReview`): an open
+    /// `pending_review` whose turn finished (`awaitsReview`), or an owner hold its Agent reported that its supervisor has
+    /// not read yet (#13191). An Agent at work again keeps it In Progress.
+    static func underReview(_ todo: TodoItem, status: Status) -> Bool {
+        let resting = status == .followUp || status == .unread || status == .notStarted
+        if todo.doneAt == nil, todo.delivery?.heldForSupervisor == true, resting { return true }
+        return todo.doneAt == nil && todo.reviewState == .pendingReview && !todo.acceptanceStands
+            && todo.deliveredAwaitingReview(status.taskState)
+    }
+
+    /// The To-dos page files the task under its waits (the web's triage section `parked`): the hub's projected wait, an
+    /// open pull request nothing runs on, or a review its supervisor parked while nothing of it is at work. Never one
+    /// still in `pending_review`, and never a hand-off that only waits for another of the owner's tasks to finish
+    /// (`internalPrerequisiteHandoff`).
+    static func parks(_ todo: TodoItem, _ triage: TodoTriage, byID: [String: TodoItem]) -> Bool {
+        guard todo.doneAt == nil, !todo.isCancelled, todo.reviewState != .pendingReview,
+              !internalPrerequisiteHandoff(todo, byID: byID) else { return false }
+        if todo.wait != nil { return true }
+        if triage.section == .pr { return true }
+        return todo.supervision?.state == "parked" && triage.section != .working && triage.section != .waiting
+    }
+
+    /// The hub's `todo_handoff` wait is only another open task of the owner's that this one runs after (the web's
+    /// `isInternalPrerequisiteHandoff`): not an explicit park, and no open pull request.
+    static func internalPrerequisiteHandoff(_ todo: TodoItem, byID: [String: TodoItem]) -> Bool {
+        guard todo.doneAt == nil, let wait = todo.wait, wait.kind == .todoHandoff, todo.supervision?.state != "parked",
+              todo.prStatus?.state != "open", !(todo.otherPRs ?? []).contains(where: { $0.state == "open" }) else { return false }
+        let unmet = (todo.after ?? []).map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { id in !id.isEmpty && byID[id].map { $0.doneAt == nil && !$0.isCancelled } ?? false }
+        guard !unmet.isEmpty else { return false }
+        let target = wait.handoffTodoId?.rawValue.trimmingCharacters(in: .whitespaces) ?? ""
+        return target.isEmpty || unmet.contains(target)
     }
 
     /// The main conversation names only a current owner question or acceptance, never a supervisor's pending review
@@ -275,11 +302,10 @@ nonisolated enum AssistantEntries {
         return todo.reviewState == .needsUser
     }
 
-    /// The task's row among the tasks in progress says its supervisor is reviewing it: nothing of it runs or asks, and
-    /// the review is not the owner's (the web's `supervisorReview`).
+    /// The task's row says its supervisor is reviewing it (the web's `supervisorReview`): nothing of it runs or asks, and
+    /// the review is its supervisor's, at any age (#25810 D1). Such a row is under Persona reviewing (#27118).
     static func saysSupervisorReview(_ todo: TodoItem, status: Status, now: Date) -> Bool {
-        let resting = status == .followUp || status == .unread || status == .notStarted
-        return resting && !awaitsDecision(todo, now: now) && supervisorReviewing(todo, now: now)
+        !awaitsDecision(todo, now: now) && underReview(todo, status: status)
     }
 
     /// The message card still waits for Send by the hub's fields alone: not sent, not filed (the web's `messageWaits`).
@@ -354,6 +380,9 @@ nonisolated enum AssistantEntries {
         var folded = Set<String>()
         var asking: [(row: Row, first: Date?)] = []
         var deciding: [Ranked] = [], verifying: [Ranked] = [], open: [Ranked] = [], shelved: [Ranked] = [], finished: [Finished] = []
+        var reviewing: [Ranked] = [], parked: [Ranked] = [], reviewUncounted = Set<String>()
+        /// Plain open rows with nothing of them at work: one under a parked task waits with it (below).
+        var idle = Set<String>()
         var starting: Set<String> = []
         // failed starts whose work is covered by a related active or finished to-do: closed, as the To-dos page has them (#3713, #21809)
         let superseded = TodoTriageLogic.supersededFailedStarts(todos, now: now, views: views)
@@ -414,8 +443,22 @@ nonisolated enum AssistantEntries {
                 }
                 listed()
             }
-            // its supervisor's review is under way (not the owner's yet): in progress, whatever the To-dos page files it under
-            else if !isSuperseded, bucket == .open || supervisorReviewing(todo, now: now) || (!todo.isDone && !todo.isCancelled && activeSubtasks[todo.id] != nil) { open.append((row, rank(todo, status), when)); listed() }
+            // its supervisor's review (#8678): Persona's own work, not the owner's and not a wait on the upstream maintainer,
+            // so Persona reviewing whatever the To-dos page files it under, even with a fresh open pull request (#27118)
+            else if !isSuperseded, Self.underReview(todo, status: status) {
+                reviewing.append((row, rank(todo, status), when))
+                if bucket != .open { reviewUncounted.insert(row.id) }
+                listed()
+            }
+            // the To-dos page's waits: live work and owner decisions above outrank a hold or an open pull request
+            else if !isSuperseded, Self.parks(todo, triage, byID: byID) { parked.append((row, 0, when)); listed() }
+            else if !isSuperseded, bucket == .open || (todo.doneAt == nil && todo.reviewState == .pendingReview)
+                        || (!todo.isDone && !todo.isCancelled && activeSubtasks[todo.id] != nil) {
+                let live = status == .working || status == .waiting || activeSubtasks[todo.id] != nil
+                if bucket == .open, todo.reviewState != .pendingReview, !live { idle.insert(todo.id) }
+                open.append((row, rank(todo, status), when))
+                listed()
+            }
             else if !isSuperseded, bucket == .shelved { shelved.append((row, rank(todo, status), when)); listed() }
             // finished work handed out by a conversation, for a day after it finished, seen or not (#10922); a failed start
             // that a related to-do covered is history, not news
@@ -424,6 +467,37 @@ nonisolated enum AssistantEntries {
                 if ended > .distantPast, now.timeIntervalSince(ended) < TodoTriageLogic.justDone {
                     finished.append(Finished(row: row, fresh: showsJustFinished(todo, triage, now: now), at: ended))
                 }
+            }
+        }
+
+        // A parked task's open subtasks wait with it (the web's): one with nothing at work, not waiting on the user and not
+        // under its supervisor's review (only plain open rows are idle) is filed under Parked, where it folds under that
+        // ancestor (`ActionTrayContent.parkedRoots`, which keeps it out of Parked's count). As soon as anything in its
+        // subtree works it is In Progress again.
+        if !parked.isEmpty, !idle.isEmpty {
+            let parkedIDs = Set(parked.compactMap { if case .task(let id, _, _) = $0.row { id } else { nil } })
+            var childrenOf: [String: [TodoItem]] = [:]
+            for t in todos where t.doneAt == nil && !t.isCancelled {
+                if let parent = t.partOf?.trimmingCharacters(in: .whitespaces), !parent.isEmpty { childrenOf[parent, default: []].append(t) }
+            }
+            func runs(_ t: TodoItem) -> Bool {
+                let st = todoStatus(t, lookup: lookup, view: views[t.id])
+                return st == .working || st == .waiting || activeSubtasks[t.id] != nil
+            }
+            func subtreeRuns(_ id: String, _ seen: inout Set<String>) -> Bool {
+                for child in childrenOf[id] ?? [] where !seen.contains(child.id) {
+                    seen.insert(child.id)
+                    if runs(child) || subtreeRuns(child.id, &seen) { return true }
+                }
+                return false
+            }
+            for i in open.indices.reversed() {
+                guard case .task(let id, _, _) = open[i].row, idle.contains(id), let todo = byID[id],
+                      ActionTrayContent.parkedAncestor(todo, byID: byID, parkedIDs: parkedIDs) != nil else { continue }
+                var seen: Set<String> = [id]
+                if subtreeRuns(id, &seen) { continue }
+                parked.append((open[i].row, 0, open[i].at))
+                open.remove(at: i)
             }
         }
 
@@ -466,6 +540,8 @@ nonisolated enum AssistantEntries {
                       verify: stable(verifying, newest).map(\.row),
                       running: stable(open, newest).map(\.row) + running,
                       shelved: stable(shelved, newest).map(\.row),
+                      parked: stable(parked, newest).map(\.row),
+                      review: stable(reviewing, newest).map(\.row), reviewUncounted: reviewUncounted,
                       // newest finished first; the same moment by id, so every client lists them in one order (the web's)
                       finished: finished.sorted { a, b in a.at != b.at ? a.at > b.at : a.row.id < b.row.id },
                       starting: starting, placementWaits: placementWaits)
@@ -512,6 +588,13 @@ nonisolated struct ActionTrayContent: Equatable, Sendable {
     var placementWaits: [String: String] = [:]
     /// Folded under In Progress, not counted.
     var shelved: [AssistantEntries.Row] = []
+    /// Parked's rows (#27118): a task that waits, and the idle subtasks of one, which fold under it in the count.
+    var parked: [Row] = []
+    /// Persona reviewing's rows (#27118), and those the To-dos page does not count open.
+    var review: [Row] = []
+    var reviewUncounted: Set<String> = []
+    /// Parked's rows under another of its rows (`groupParked`): listed, not counted, as the web's groups.
+    var parkedFolded = 0
     /// The Finished tray's rows, newest finished first (`AssistantEntries.Result.finished`).
     var finished: [AssistantEntries.Finished] = []
     /// Needs You's rows grouped by supervising conversation (`grouped`); empty when the tray is one list, as it always
@@ -531,6 +614,9 @@ nonisolated struct ActionTrayContent: Equatable, Sendable {
         starting = entries.starting
         placementWaits = entries.placementWaits
         shelved = entries.shelved
+        parked = entries.parked.map(Row.entry)
+        review = entries.review.map(Row.entry)
+        reviewUncounted = entries.reviewUncounted
         finished = entries.finished
     }
 
@@ -539,6 +625,8 @@ nonisolated struct ActionTrayContent: Equatable, Sendable {
         case .needsYou: needsYou
         case .verify: verify
         case .running: running
+        case .parked: parked
+        case .review: review
         case .finished: finished.map { .entry($0.row) }
         case .summary: []
         }
@@ -546,11 +634,14 @@ nonisolated struct ActionTrayContent: Equatable, Sendable {
 
     /// The number its entry shows: its rows (shelved ones are not counted). Finished's is its rows nobody has opened yet
     /// (fresh: the hub's `seen_at` before it finished), as the web's (#25668): finished work, never open work;
-    /// Summary's the hub's `entry_count` (0, no number, from a hub without it).
+    /// Summary's the hub's `entry_count` (0, no number, from a hub without it). Parked's is its groups, Persona
+    /// reviewing's its rows the To-dos page counts open (the web's and the hub's, #27118).
     func count(_ tray: ActionTray) -> Int {
         switch tray {
         case .summary: SummaryCard.count(summary)
         case .running: running.count + runningFolded
+        case .parked: parked.count - parkedFolded
+        case .review: review.filter { !reviewUncounted.contains($0.id) }.count
         case .finished: finished.filter(\.fresh).count
         default: rows(tray).count
         }
@@ -564,6 +655,8 @@ nonisolated struct ActionTrayContent: Equatable, Sendable {
             switch $0 {
             case .needsYou, .running: true
             case .verify: !verify.isEmpty || open == .verify
+            case .parked: !parked.isEmpty || open == .parked
+            case .review: !review.isEmpty || open == .review
             case .finished: open == .finished
             case .summary: summary != nil || open == .summary
             }
@@ -616,6 +709,28 @@ nonisolated struct ActionTrayContent: Equatable, Sendable {
         return roots
     }
 
+    /// Parked counts its groups (the web's `parkedTaskRoots`): a row under another Parked row, through ancestors that are
+    /// not, is listed and folds into that row's group in the count. `parent`: a to-do's `part_of`.
+    mutating func groupParked(parent: (String) -> String?) {
+        let roots = Self.taskRoots(parked.compactMap { if case .entry(.task(let id, _, _)) = $0 { id } else { nil } }, parent: parent)
+        parkedFolded = roots.filter { $0.key != $0.value }.count
+    }
+
+    /// The open ancestor of `todo` (through `part_of`, cycle-safe) among `parkedIDs`, if any (the web's
+    /// `parkedAncestorId`): a closed ancestor ends the walk.
+    static func parkedAncestor(_ todo: TodoItem, byID: [String: TodoItem], parkedIDs: Set<String>) -> String? {
+        guard !parkedIDs.isEmpty else { return nil }
+        var seen: Set<String> = [todo.id]
+        var next = todo.partOf?.trimmingCharacters(in: .whitespaces)
+        while let id = next, !id.isEmpty, !seen.contains(id) {
+            seen.insert(id)
+            guard let parent = byID[id], parent.doneAt == nil, !parent.isCancelled else { return nil }
+            if parkedIDs.contains(parent.id) { return parent.id }
+            next = parent.partOf?.trimmingCharacters(in: .whitespaces)
+        }
+        return nil
+    }
+
     /// Groups Needs You (`grouped`) when `enabled` (the main conversation folding background rounds); otherwise one list.
     mutating func groupNeedsYou(_ enabled: Bool, conversation: String, origin: (String) -> String?, title: (String) -> String?) {
         needsYouGroups = enabled ? Self.grouped(needsYou, conversation: conversation, origin: origin, title: title) : []
@@ -652,6 +767,8 @@ extension ActionTray {
         case .needsYou: String(localized: "Needs You [Action Bar]")
         case .running: String(localized: "In Progress [Action Bar]")
         case .verify: String(localized: "To Verify [Action Bar]")
+        case .parked: String(localized: "Waiting [Action Bar]")
+        case .review: String(localized: "Persona Reviewing [Action Bar]")
         case .finished: String(localized: "Finished [Action Bar]")
         case .summary: String(localized: "Summary [Action Bar]")
         }
@@ -662,6 +779,8 @@ extension ActionTray {
         case .needsYou: String(localized: "All Caught Up")
         case .running: String(localized: "Nothing in progress right now")
         case .verify: String(localized: "Nothing waiting for your verification [Action Bar]")
+        case .parked: String(localized: "No tasks waiting [Action Bar]")
+        case .review: String(localized: "Nothing waiting for Persona to review [Action Bar]")
         case .finished: String(localized: "Nothing finished in the last 24 hours")
         case .summary: String(localized: "No summary yet. [Action Bar]")
         }
@@ -693,9 +812,8 @@ struct AssistantActionBar: View {
     /// What the user picked on each plan row's card; the tray draws Start, Edit and Don't Start of the open one under its
     /// list (`PlanActions`), so a tall card never scrolls them away.
     @State private var planChoices: [String: PlanChoices] = [:]
-    /// Bumped once a minute while the bar is in front, so the split reads the clock again: a supervisor's review turns
-    /// the owner's at the hour while nothing else changes (`AssistantEntries.reviewOverdueAfter`; the web and Android
-    /// tick the same way).
+    /// Bumped once a minute while the bar is in front, so the split reads the clock again: a task shelves after 48 hours
+    /// and leaves Finished after 24 while nothing else changes (the web and Android tick the same way).
     @State private var minute = 0
     /// Whether the main conversation's Inbox wrap-up tray is open in the shared tray slot (mutually exclusive with
     /// `open` and `dock`).
@@ -868,6 +986,7 @@ struct AssistantActionBar: View {
                               })
         content.summary = summary(conversation, key: key)
         content.foldRunning { store.todos[$0]?.partOf }
+        content.groupParked { store.todos[$0]?.partOf }
         return content
     }
 
@@ -933,6 +1052,7 @@ struct AssistantActionBar: View {
         case .needsYou: .dot(StatusPalette.needsYou.dot)
         case .running: .working
         case .verify: .dot(Theme.caution)
+        case .parked, .review: .dot(Theme.Hue.gray) // the web's neutral ink-3: neither is the owner's to act on
         case .finished: .dot(Theme.positive)
         case .summary: .dot(Theme.Hue.purple)
         }
@@ -1336,6 +1456,31 @@ struct AssistantActionBar: View {
                             }
                         }
                     }
+                    .contextMenu { TaskRemoveMenuItem(todo: todo, state: state, pending: $removing) }
+                } else if open == .parked || open == .review {
+                    // Parked and Persona reviewing (#27118, the web's `ParkedTaskRow` and supervisor-review rows): what it
+                    // waits for, or that its supervisor reviews it; a tap opens the task.
+                    let parked = open == .parked
+                    let lead = store.leadSession(todo)
+                    let said = subtitle(todo, status: status, lead: lead, activity: activity, starting: isStarting)
+                    let waits = todo.wait.map { TodoWaitText.rowSummary($0, now: .now) }
+                    let line2 = parked ? waits.map { [$0.lead, $0.timing].compactMap { $0 }.joined(separator: " · ") } ?? store.waitLine(todo) ?? said : said
+                    Button {
+                        open = nil
+                        store.detailTask = id
+                    } label: {
+                        line(title: todo.title, detail: parked ? StateName.taskWaiting.text : ReviewBadge.supervisorReview,
+                             tint: parked && waits?.isDue == true ? Theme.cautionText : nil, subtitle: line2, trail: .open, activity: activity) {
+                            if parked {
+                                ThemedIcon(todo.prStatus?.state == "open" ? Theme.Icon.pullRequest : Theme.Icon.time)
+                                    .font(Theme.Font.labelStrong).foregroundStyle(.secondary)
+                            } else {
+                                TaskMark(state: .followup)
+                            }
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier(parked ? "action-tray.parked-row" : "action-tray.review-row")
                     .contextMenu { TaskRemoveMenuItem(todo: todo, state: state, pending: $removing) }
                 } else {
                     // In Progress (#25668, the web's since #24591 / #24769): the line leads with the step count and says
