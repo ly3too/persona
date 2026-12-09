@@ -48,10 +48,9 @@ nonisolated struct ComposerFieldPress: Equatable, Sendable {
         case none
         /// Focus the field: a short press that stayed put.
         case tap
-        /// End the hold where the finger is, relative to where the hold began.
+        /// End the hold where the finger is, relative to where the hold began. A touch the system takes mid-hold ends
+        /// here too, where the finger last was: a slide left already past the cancel distance still drops the words.
         case release(CGSize)
-        /// The system took the touch mid-hold: keep what was heard.
-        case abandon
     }
 
     static let idle = ComposerFieldPress(stage: .idle, translation: .zero, origin: .zero)
@@ -110,7 +109,7 @@ nonisolated struct ComposerFieldPress: Equatable, Sendable {
     }
 
     mutating func cancel() -> Outcome {
-        let outcome: Outcome = stage == .holding ? .abandon : .none
+        let outcome: Outcome = stage == .holding ? .release(holdTranslation) : .none
         self = Self.idle
         return outcome
     }
@@ -157,7 +156,6 @@ struct ComposerFieldHoldCatcher: View {
             release: { translation in
                 hold.finish(ComposerFieldHold.outcome(releasedAt: translation), dictation, text: text, reduceMotion: reduceMotion)
             },
-            abandon: { hold.finish(.keep, dictation, text: text, reduceMotion: reduceMotion) },
             tap: tap
         )
     }
@@ -192,7 +190,6 @@ final class ComposerFieldTouchView: UIView {
         var begin: () -> Bool = { false }
         var move: (CGSize) -> Void = { _ in }
         var release: (CGSize) -> Void = { _ in }
-        var abandon: () -> Void = {}
         var tap: () -> Void = {}
     }
 
@@ -260,7 +257,7 @@ final class ComposerFieldTouchView: UIView {
         if window == nil { cancelTouch() }
     }
 
-    /// The view is going away under a touch: a hold keeps what it heard, nothing is sent.
+    /// The view is going away under a touch: a hold ends where the finger last was, nothing is sent.
     func cancelTouch() {
         guard touch != nil else { return }
         finish(press.cancel())
@@ -282,7 +279,6 @@ final class ComposerFieldTouchView: UIView {
         case .none: break
         case .tap: events.tap()
         case .release(let translation): events.release(translation)
-        case .abandon: events.abandon()
         }
     }
 

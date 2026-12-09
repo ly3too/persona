@@ -92,7 +92,7 @@ struct ComposerFieldPressTests {
         #expect(r8 == .none)
     }
 
-    @Test func systemCancelAbandonsOnlyAHold() {
+    @Test func systemCancelEndsAHoldWhereTheFingerLastWas() {
         var pressed = ComposerFieldPress.idle
         pressed.down()
         let r9 = pressed.cancel()
@@ -103,8 +103,10 @@ struct ComposerFieldPressTests {
         let r10 = holding.holdDue()
         #expect(r10)
         holding.began(true)
+        _ = holding.move(CGSize(width: -120, height: 0))
         let r11 = holding.cancel()
-        #expect(r11 == .abandon)
+        #expect(r11 == .release(CGSize(width: -120, height: 0)))
+        #expect(ComposerFieldHold.outcome(releasedAt: CGSize(width: -120, height: 0)) == .cancel)
         #expect(holding == .idle)
     }
 
