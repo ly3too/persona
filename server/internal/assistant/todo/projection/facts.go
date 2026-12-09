@@ -66,12 +66,17 @@ type Facts struct {
 	SeenAt          *time.Time   `json:"seen_at,omitempty"`
 	PartOf          string       `json:"part_of,omitempty"`
 	After           []string     `json:"after,omitempty"`
+	// WaitingKind and WaitingOn are the wait the owner or the assistant recorded on the to-do itself (todo_create,
+	// todo_update, task_create, task_update, PATCH /api/v1/todos/{id}). An external one places an open to-do that
+	// nothing else holds in Waiting (ledgerWait), so the pages say what the assistant saved.
+	WaitingKind string `json:"waiting_kind,omitempty"`
+	WaitingOn   string `json:"waiting_on,omitempty"`
 	// ExternalRun is the generic workflow run bound to the to-do (#16160); nil unless one is linked.
 	ExternalRun *assistantwire.TodoExternalRun `json:"external_run,omitempty"`
 	// Ask is the to-do's own open ask, DecisionReview its decision round and whether the owner chose Don't handle on it.
 	Ask                *Ask            `json:"ask,omitempty"`
 	DecisionReview     *DecisionReview `json:"decision_review,omitempty"`
-	DecisionLaterUntil time.Time       `json:"decision_later_until,omitzero"`
+	DecisionLaterUntil time.Time       `json:"-"` // the row's decision_later.later_until (the adapter copies it)
 	// RestoredAt: the owner's latest restore from Inactive, which counts as activity; SomedayUntil: until when the owner
 	// put it off (somedayNoDate and later: with no date), which counts as activity once it passed. The list carries both
 	// once the hub keeps them (#10226).

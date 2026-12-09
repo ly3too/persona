@@ -39,6 +39,8 @@ import (
 	"github.com/nwverse/persona/server/internal/assistant/models"
 	"github.com/nwverse/persona/server/internal/assistant/outboundonce"
 	"github.com/nwverse/persona/server/internal/assistant/ownerwords/source"
+	"github.com/nwverse/persona/server/internal/assistant/promisecheck"
+	"github.com/nwverse/persona/server/internal/assistant/promisecheck/promisecheckadapt"
 	"github.com/nwverse/persona/server/internal/assistant/pushgrade"
 	"github.com/nwverse/persona/server/internal/assistant/repomirrors"
 	"github.com/nwverse/persona/server/internal/assistant/repository"
@@ -131,6 +133,9 @@ type Options struct {
 // Service is the assistant. It implements Handler.
 type Service struct {
 	parkWatchSweep        sync.Mutex
+	agentWaitSweep        sync.Mutex
+	agentWaitWg           sync.WaitGroup
+	agentWaitWakeLocks    sync.Map   // todoID + NUL + review time: one delivery attempt per wait round
 	parkWatchAsking       sync.Mutex // one watch approval card per computer and command (approveParkWatch)
 	criterionObservations criterionObservationBook
 
@@ -700,9 +705,10 @@ func New(o Options) *Service {
 	reg.Register(externalSourceRoutes{service: s})
 	reg.Register(externalWatchRoutes{service: s})
 	reg.Register(integrationRoutes{s: s})
-	reg.Register(source.NewModule(ownerWordsHost{s, s}))   // owner_messages (ownerwords/source; its host: owner_agent_words.go)
-	reg.Register(hometerm.NewModule(ownerWordsHost{s, s})) // home_terminal_read (#24424; listed: homeTerminalTools)
-	reg.Register(turnchanges.NewModule(s))                 // the Changed files card's switch (#23287)
+	reg.Register(source.NewModule(ownerWordsHost{s, s}))                                   // owner_messages (ownerwords/source; its host: owner_agent_words.go)
+	reg.Register(hometerm.NewModule(ownerWordsHost{s, s}))                                 // home_terminal_read (#24424; listed: homeTerminalTools)
+	reg.Register(turnchanges.NewModule(s))                                                 // the Changed files card's switch (#23287)
+	reg.Register(promisecheck.NewModule(s, promiseCheckHost{s, s}, promisecheckadapt.IDs)) // untracked follow-up promises
 	registerAiSearch(reg, s)
 	s.resourceRoutes()
 	s.repositoryRoutes()
@@ -1439,7 +1445,7 @@ func (s *Service) seedBookSessionViews(_ context.Context, cfg Settings) (map[str
 func (s *Service) snapshot(ctx context.Context) Snapshot {
 	cfg := s.settings(ctx)
 	views, view, titles, partial := s.seedBookSessionViews(ctx, cfg)
-	snap := Snapshot{Partial: partial, TasksKernel: cfg.tasksKernelOn()}
+	snap := Snapshot{Partial: partial, TasksKernel: true}
 	directions, ok := s.directionViews(ctx)
 	snap.Partial = snap.Partial || !ok
 	for id, d := range directions {
@@ -1522,6 +1528,7 @@ func (s *Service) userSpokeText(ctx context.Context, r SessionRef, text string) 
 // the send's client_msg_id ("" from an older hub or a client that names none), which its session.assistant_sent
 // carries too.
 func (s *Service) userSpokeMessage(ctx context.Context, r SessionRef, text, clientMsgID string) {
+	s.noteOrdinaryTurnStarted(ctx, r.SessionID)
 	s.rememberTaskCloseExcerpt(r, text)
 	s.rememberSessionActivity(ctx, r.MachineID, r.SessionID)
 	s.recordSessionUserMessage(ctx, r.MachineID, r.SessionID)
@@ -1571,6 +1578,7 @@ func (s *Service) TurnStarted(ctx context.Context, r SessionRef) {
 
 // turnStartedObserved: session r started a turn; row is the list's row that showed it (zero: the hub's own word).
 func (s *Service) turnStartedObserved(ctx context.Context, r SessionRef, newTurn bool, row startRow) {
+	s.noteOrdinaryTurnStarted(ctx, r.SessionID)
 	s.quietTurnOver(r.MachineID, r.SessionID) // a turn with no output before this one is over (silent_turns.go)
 	s.taskWorking(ctx, r.MachineID, r.SessionID, row)
 	s.workStartedObserved(ctx, r.MachineID, r.SessionID, time.Now(), newTurn)

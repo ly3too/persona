@@ -81,14 +81,34 @@ nonisolated struct PlanTask: Codable, Hashable, Sendable {
 
     nonisolated struct Dispatch: Decodable, Hashable, Sendable {
         var quotaNote: String?
-        enum CodingKeys: String, CodingKey { case quotaNote = "quota_note" }
+        var tier: String?
+        var launcher: String?
+
+        enum CodingKeys: String, CodingKey {
+            case quotaNote = "quota_note", tier, launcher
+        }
+    }
+
+    /// The hub's launch snapshot, available before the resulting Agent appears. Read-only, like dispatch.
+    nonisolated struct ResolvedLaunch: Decodable, Hashable, Sendable {
+        var preset: String?
+        var presetDisplayName: String?
+        var agent: String?
+        var runtime: String?
+        var launcher: String?
+
+        enum CodingKeys: String, CodingKey {
+            case preset, agent, runtime
+            case presetDisplayName = "preset_display_name", launcher = "legacy_launcher"
+        }
     }
 
     var dispatch: Dispatch?
+    var resolved: ResolvedLaunch?
 
     enum CodingKeys: String, CodingKey {
         case title, prompt, machine, cwd, launcher, model, effort, permission, ultracode, readonly, why, error, queue, brief, schedule, dispatch, skipped
-        case after, prerequisites
+        case after, prerequisites, resolved
         case todoID = "todo_id", scheduleTitle = "schedule_title", tier, continues, errorCode = "error_code", errorArgs = "error_args", retryWith = "retry_with", coveredBy = "covered_by"
     }
 
@@ -150,6 +170,7 @@ nonisolated struct PlanTask: Codable, Hashable, Sendable {
         skipped = (try? c.decodeIfPresent(Bool.self, forKey: .skipped)) ?? nil
         coveredBy = (try? c.decodeIfPresent(PlanTaskCoveredBy.self, forKey: .coveredBy)) ?? nil
         dispatch = try? c.decodeIfPresent(Dispatch.self, forKey: .dispatch)
+        resolved = try? c.decodeIfPresent(ResolvedLaunch.self, forKey: .resolved)
     }
 
     func encode(to encoder: Encoder) throws {
@@ -428,6 +449,13 @@ nonisolated struct FeedItem: Codable, Hashable, Identifiable, Sendable {
     /// `task`: how the main chat came to the task: `created` (started now), `active` (the Agent was running already) or
     /// `resumed` (picked up again). Anything else, or none, reads as created (the web's `feedWake`).
     var wake: String? { string("wake") }
+
+    /// `task`: launch binding recorded by the hub before a directly started Agent has a session.
+    var dispatchPreset: String? { string("preset") }
+    var dispatchPresetDisplayName: String? { string("preset_display_name") }
+    var dispatchAgent: String? { string("agent") }
+    var dispatchRuntime: String? { string("runtime") }
+    var dispatchLauncher: String? { string("launcher") }
 
     /// `answered`: what the card asked and the user's answer, a line each (the collapsed row).
     var question: String? { string("question") }
@@ -1576,6 +1604,26 @@ nonisolated struct AcceptVerificationsReply: Decodable, Sendable {
     var remaining: Int { skipped + failed }
 }
 
+nonisolated struct TodoHandoffSourcePage: Sendable {
+    let items: [Item]
+    let next: Int?
+
+    static func decode(_ data: Data, history: String?, from: Int, through: Int, end: Int) throws -> Self {
+        struct Reply: Decodable {
+            var items: [Item]?
+            var history: String?
+            var more: Bool?
+        }
+        let reply = try JSON.decoder.decode(Reply.self, from: data)
+        if let history, !history.isEmpty, reply.history != history {
+            throw APIError(status: 409, message: String(localized: "The source transcript has changed."))
+        }
+        let items = (reply.items ?? []).filter { (from...through).contains($0.seq) }
+        let last = reply.more == true ? (items.last?.seq ?? through) : through
+        return Self(items: items, next: last < end ? last + 1 : nil)
+    }
+}
+
 nonisolated extension APIClient {
     struct FeedResponse: Decodable, Sendable {
         var items: [FeedItem]
@@ -1814,6 +1862,45 @@ nonisolated extension APIClient {
         struct Body: Encodable { var choice: String }
         struct Response: Decodable { var todo: TodoItem? }
         return try await post("/api/v1/todos/\(Self.pathPart(id))/start/answer", body: Body(choice: choice), as: Response.self).todo
+    }
+
+    func todoHandoffRecords(_ todoID: String) async throws -> [TodoContextHandoff] {
+        struct Reply: Decodable, Sendable { var handoffs: [TodoContextHandoff]? }
+        return try await getDecodedOffMain("/api/v1/todos/\(Self.pathPart(todoID))/handoffs", as: Reply.self).handoffs ?? []
+    }
+
+    func submitTodoHandoff(_ todoID: String, _ body: TodoHandoffRequest) async throws -> TodoContextHandoff? {
+        struct Reply: Decodable, Sendable { var handoff: TodoContextHandoff? }
+        func decode(_ data: Data) async throws -> TodoContextHandoff? {
+            try await Task.detached(priority: .userInitiated) {
+                try JSON.decoder.decode(Reply.self, from: data).handoff
+            }.value
+        }
+        do {
+            let data = try await request("POST", "/api/v1/todos/\(Self.pathPart(todoID))/handoff", body: body, timeout: 90)
+            return try await decode(data)
+        } catch let error as APIError {
+            // A refused launch can already have a persisted handoff with a rejected delivery receipt.
+            guard !body.preview, let data = error.rawBody, let record = try? await decode(data),
+                  record.operationID.flatMap(UUID.init(uuidString:)) == body.operationID,
+                  record.deliveryStatus != nil else { throw error }
+            return record
+        }
+    }
+
+    /// Uses the record's source and sequence bounds. A recycled source session must not reveal its new transcript.
+    func todoHandoffSource(_ range: HandoffSourceRange, from: Int) async throws -> TodoHandoffSourcePage {
+        guard from > 0, from >= range.fromSeq, from <= range.toSeq, !range.machineID.isEmpty, !range.sessionID.isEmpty else {
+            return TodoHandoffSourcePage(items: [], next: nil)
+        }
+        let through = from + min(19, range.toSeq - from)
+        let key = SessionKey(group: group, machineID: range.machineID, sessionID: range.sessionID)
+        var query = ["from_seq": String(from), "through_seq": String(through), "lazy_images": "1"]
+        if let history = range.history, !history.isEmpty { query["history"] = history }
+        let data = try await request("GET", sessionAPIPath(key) + "/items", query: query)
+        return try await Task.detached(priority: .userInitiated) {
+            try TodoHandoffSourcePage.decode(data, history: range.history, from: from, through: through, end: range.toSeq)
+        }.value
     }
 
     /// The Handled button of a question that can wait (a `brief` item's `later` row). A 409 means it is not in the queue any

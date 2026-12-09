@@ -34,6 +34,7 @@ import { activityFeedRound, splitBackgroundRounds } from '../core/BackgroundActi
 import type { TailBranchSummary, ViewerRole } from '../core/RewindEdit';
 import type { MentionContextPayload } from '../core/MentionMenu';
 import {
+  collaborationRoleDispatchSupported,
   deleteCollaborationRole as removeModelRole,
   readCollaborationRoles,
   saveCollaborationRole as putModelRole
@@ -2227,7 +2228,10 @@ export class ClientModel {
       if (error.status === 401) { this.pairingRequired = true; this.reconnectPaused = true; }
       this.error = error.resultPending ? 'pending' : error.userMessage ? error.userMessage : error.resultUnknown ? 'result_unknown' : error.code === 'response_too_large' ? 'hub_sync_too_large' : error.status === 401 ? 'welcome' :
         error.status === 403 ? 'permission_denied' : error.status === 409 || error.status === 410 ? 'request_updated' : 'failed';
-    } else this.error = ['offline', 'pending_action'].includes(error.message) ? error.message : 'failed';
+    } else {
+      const localErr = outboundSenderErrorKey(0, '', '', error.message);
+      this.error = localErr ? localErr : ['offline', 'pending_action'].includes(error.message) ? error.message : 'failed';
+    }
   }
   private async saveProfiles(): Promise<void> {
     if (this.detached) return;
@@ -3893,6 +3897,10 @@ export class ClientModel {
   collaborationRolesEnabledFor(owner: string): boolean {
     return this.collaborationRolesEnabled && this.viewerRole === 'full' &&
       (!owner || owner === this.collaborationRolesManager());
+  }
+
+  collaborationRoleDispatchSupported(): boolean {
+    return collaborationRoleDispatchSupported(this.collaborationRolesEnabledFor(''), this.collaborationRoleCatalog);
   }
 
   private clearCollaborationRoleCatalog(): void {
@@ -6091,12 +6099,12 @@ export class ClientModel {
     if (this.demo && this.demoRepository === repo) this.refreshDemo(); else this.queueRefresh();
     return true;
   }
-  async sendOwnerApprovalPhrase(decision: Decision, admit?: () => boolean): Promise<boolean> {
+  async sendOwnerApprovalPhrase(decision: Decision, admit?: () => boolean, ackHardBlocks: boolean = false): Promise<boolean> {
     if (admit && !admit()) return false;
     if (!this.connected || !interactionCanSubmit(decision)) return false;
     const rawData = interactionRawData(decision);
     const phrase = extractOwnerApprovalPhrase(rawData);
-    if (!interactionCanUseOwnerApprovalPhrase(decision)) {
+    if (!interactionCanUseOwnerApprovalPhrase(decision, '', undefined, '', ackHardBlocks)) {
       this.error = 'request_updated';
       return false;
     }
@@ -6180,7 +6188,8 @@ export class ClientModel {
       const selectedSender = typeof values['selected_sender'] === 'string' ? (values['selected_sender'] as string) : '';
       const editedText = typeof values['edited_text'] === 'string' ? (values['edited_text'] as string) : undefined;
       const denyReason = Wire.text(values, 'message') || Wire.text(values, 'feedback');
-      if (!phrase || !interactionCanUseOwnerApprovalPhrase(decision, selectedSender, editedText, denyReason) ||
+      const ackHardBlocks = values['ack_hard_blocks'] === true;
+      if (!phrase || !interactionCanUseOwnerApprovalPhrase(decision, selectedSender, editedText, denyReason, ackHardBlocks) ||
         (requestedPhrase && requestedPhrase !== phrase) || !targetMachine || !targetSession) {
         this.error = 'request_updated';
         return;
@@ -7276,6 +7285,7 @@ export class ClientModel {
       todos_v2_digest_window_minutes: demoPrefs.todos_v2_digest_window_minutes
     };
     this.labsSeen = demo.labsSeenIds();
+    this.rosterDefaultId = this.profile.manager;
     this.managers = [ResourceRow.from(Wire.payload(['id', 'name'], ['demo', tr('local_demo')]), 'manager')];
     if (this.selected.kind === 'session') { const current = this.sessions.find((row: ResourceRow) => row.id === this.selected.id && row.machine === this.selected.machine); if (current) this.selected = current; }
     else if (this.selected.kind === 'conversation') { const current = this.conversations.find((row: ResourceRow) => row.id === this.selected.id && (!row.machine || !this.selected.machine || row.machine === this.selected.machine)); if (current) this.selected = current; }

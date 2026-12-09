@@ -216,6 +216,7 @@ go server/internal/assistant/ownerwords/triage/sorting/sortingadapt core
 go server/internal/assistant/ownerwords/utterance core
 go server/internal/assistant/ownerwords/utterance/utteranceadapt core
 go server/internal/assistant/outboundscan core
+go server/internal/assistant/outboundvoice core
 go server/internal/assistant/platform core
 go server/internal/assistant/platform/platformtest core
 go server/internal/assistant/prfacts core
@@ -242,6 +243,7 @@ go server/internal/assistant/schedulewatch core
 go server/internal/assistant/screencard core
 go server/internal/assistant/secondopinionadapt core
 go server/internal/assistant/segmentrotate core
+go server/internal/assistant/selfcheck core
 go server/internal/assistant/sessionauth core
 go server/internal/assistant/sessionspatch core
 go server/internal/assistant/settingcard core
@@ -483,6 +485,7 @@ go server/internal/settingscatalog core
 go server/internal/shareproof core
 go server/internal/shareproxy core
 go server/internal/shellcmd core
+go server/internal/shellread core
 go server/internal/slowlinksoak core
 go server/internal/startdir core
 go server/internal/startdir/settle core
@@ -511,6 +514,7 @@ go server/internal/update core
 go server/internal/update/updatetest core
 go server/internal/upgrade core
 go server/internal/usagesource core
+go server/internal/voicelint core
 go server/internal/webasset core
 go server/internal/webasset/precompress core
 go server/internal/webpush core
@@ -590,6 +594,7 @@ apple apple/Packages/PersonaNavigationSchedules core
 apple apple/Packages/PersonaScreenCore screen-share
 apple apple/Packages/PersonaScreenKit screen-share
 apple apple/Packages/PersonaSSH core
+apple apple/Packages/PersonaTerminalVT core
 apple apple/Packages/PersonaWire core
 apple apple/Packages/TasksKernel core
 apple apple/Packages/TasksKernel/Sources/PersonalTodos personal-todos
@@ -609,6 +614,8 @@ gradle :core:navigation core
 gradle :core:rustcore core
 gradle :core:rustcore-android core
 gradle :core:terminal core
+gradle :core:terminal-vt core
+gradle :core:terminal-vt-android core
 gradle :feature:agents core
 gradle :feature:assistant core
 gradle :feature:chat core
