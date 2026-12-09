@@ -260,7 +260,7 @@ const similarityReply = `{"candidate":1,"proposed_evidence":"landscape login cra
 func newDispatchService(t *testing.T, on bool) (*Service, *fakeHub, *memStore) {
 	t.Helper()
 	f := newFakeHub()
-	f.sessions["mac"] = []proto.Session{{SessionID: "caller-0001", Title: "fix the build", Status: proto.StatusWorking, Cwd: "/code/app"}}
+	f.sessions["mac"] = []proto.Session{{SessionID: "caller-0001", Assistant: true, Title: "fix the build", Status: proto.StatusWorking, Cwd: "/code/app", PermissionMode: "bypassPermissions"}}
 	f.sessions["box"] = nil
 	f.settings = &Settings{Timezone: "UTC"}
 	if on {

@@ -1247,7 +1247,7 @@ func memA2AFixture(t *testing.T) (*Service, *a2aTestHub, *memA2AStore, a2aCaller
 	f.hello.Agents.A2A = assistantwire.A2AConfig{} // default scope: Machines == nil, Launch == nil
 	f.hello.Agents.Dispatch.Enabled = nil          // dispatch switch off by default
 	from, peer := a2aRef{"mac", "caller-0001"}, a2aRef{"box", "runtime.peer-0001"}
-	f.sessions[from.Machine] = []proto.Session{{SessionID: from.Session, Status: proto.StatusWorking, Agent: "claude", PermissionMode: "acceptEdits"}}
+	f.sessions[from.Machine] = []proto.Session{{SessionID: from.Session, Assistant: true, Status: proto.StatusWorking, Agent: "claude", PermissionMode: "bypassPermissions"}}
 	f.sessions[peer.Machine] = []proto.Session{{SessionID: peer.Session, Status: proto.StatusIdle, Agent: "pi",
 		SourceKind: "runtime", Capabilities: &proto.SessionCapabilities{Send: true, Read: true}}}
 	s := New(Options{Hub: h, Store: func() Store { return st }, Logf: testLogf(t)})
