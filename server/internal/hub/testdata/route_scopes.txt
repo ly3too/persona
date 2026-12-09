@@ -154,6 +154,7 @@ todos.write          DELETE /api/v1/tasks/{id}/external-run
 -                    DELETE /api/v1/todos/{id}
 todos.write          DELETE /api/v1/todos/{id}/agents/{mid}/{sid}
 -                    DELETE /api/v1/todos/{id}/blockers/{blockerId}
+-                    DELETE /api/v1/todos/{id}/decision-later
 todos.write          DELETE /api/v1/todos/{id}/external-run
 -                    DELETE /api/v1/todos/{id}/seen
 -                    DELETE /api/v1/todos/{id}/someday
@@ -497,6 +498,7 @@ machines.read        GET /api/v1/machines/{id}/usage
 -                    GET /api/v1/machines/{mid}/launchers
 -                    GET /api/v1/machines/{mid}/launchers/{name}/models
 -                    GET /api/v1/machines/{mid}/launchers/{name}/start-options
+-                    GET /api/v1/machines/{mid}/live-replies
 -                    GET /api/v1/machines/{mid}/network
 -                    GET /api/v1/machines/{mid}/omp-settings
 -                    GET /api/v1/machines/{mid}/orca-chat-starts
@@ -599,6 +601,7 @@ agents.read          GET /api/v1/sessions/{mid}/{sid}/screen
 -                    GET /api/v1/settings/account-language
 -                    GET /api/v1/settings/collab
 -                    GET /api/v1/settings/collab/lark
+-                    GET /api/v1/settings/fleet-autonomy
 -                    GET /api/v1/settings/inbox-twin
 -                    GET /api/v1/settings/web-fonts
 -                    GET /api/v1/sharing/site
@@ -1300,6 +1303,7 @@ kb.write             PUT /api/v1/kb/{kind}/{id}
 -                    PUT /api/v1/machines/{mid}/herdr
 -                    PUT /api/v1/machines/{mid}/herdr/sessions/blocked
 -                    PUT /api/v1/machines/{mid}/iphone
+-                    PUT /api/v1/machines/{mid}/live-replies
 -                    PUT /api/v1/machines/{mid}/omp-settings
 -                    PUT /api/v1/machines/{mid}/orca-chat-starts
 -                    PUT /api/v1/machines/{mid}/persona-session-filter
@@ -1325,6 +1329,7 @@ push.grading         PUT /api/v1/push/grading/layer
 -                    PUT /api/v1/push/web/{device}
 -                    PUT /api/v1/read-settings
 -                    PUT /api/v1/recordings/{id}
+-                    PUT /api/v1/recordings/{id}/attendance
 -                    PUT /api/v1/recordings/{id}/audio
 -                    PUT /api/v1/recordings/{id}/private
 -                    PUT /api/v1/recordings/{id}/speakers/turns
@@ -1333,6 +1338,7 @@ push.grading         PUT /api/v1/push/grading/layer
 -                    PUT /api/v1/settings/account-language
 -                    PUT /api/v1/settings/collab
 -                    PUT /api/v1/settings/collab/lark
+-                    PUT /api/v1/settings/fleet-autonomy
 -                    PUT /api/v1/settings/inbox-twin
 -                    PUT /api/v1/settings/web-fonts
 -                    PUT /api/v1/sharing/site
@@ -1346,6 +1352,7 @@ todos.write          PUT /api/v1/tasks/{id}/external-run
 todos.write          PUT /api/v1/todos/{id}/agents/{mid}/{sid}
 -                    PUT /api/v1/todos/{id}/category
 -                    PUT /api/v1/todos/{id}/category/rule
+-                    PUT /api/v1/todos/{id}/decision-later
 todos.write          PUT /api/v1/todos/{id}/external-run
 todos.write          PUT /api/v1/todos/{id}/repositories
 todos.write          PUT /api/v1/todos/{id}/repositories/{repo_id}/links

@@ -199,7 +199,7 @@ carries a top-level `manager`; the built-in assistant's broadcasts omit it (`ser
 | Create | `POST /api/v1/todos` | Accepts title, notes, images, project, kind, acceptance requirement, repository bindings, responsible party, scheduling, priority, audience, and direction fields. Returns `{todo}`. With images, `X-Persona-Op-Id` deduplicates creation; image-less create has no idempotency receipt and can duplicate on retry. | `server/internal/assistant/todos.go`, `server/internal/hub/todo_receipts.go` |
 | Edit | `PATCH /api/v1/todos/{id}` | Pointer and optional fields change only when supplied, including title, notes, `done`, dependencies, acceptance, responsibility, scheduling, audience, and direction. Ordinary PATCH has no expected-revision precondition; supplied text fields replace values rather than three-way merge. | `server/internal/assistant/todos.go`, `server/internal/db/todos.go` |
 | Delete | `DELETE /api/v1/todos/{id}` | Full role only. Deletes the to-do and links, not Agent sessions. Repeated deletion of an absent row returns 404 rather than an idempotent 200. | `server/internal/assistant/todos.go` |
-| Link an Agent | `PUT /api/v1/todos/{id}/agents/{mid}/{sid}` | Links an existing Agent and returns `{ok:true}`; a completed to-do refuses with 409. | `server/internal/assistant/todos.go` |
+| Link an Agent | `PUT /api/v1/todos/{id}/agents/{mid}/{sid}` | Links an existing Agent and returns `{ok:true}`; a completed to-do refuses with 409, and an Agent its computer is on and the live node confirms missing with 409 `agent_not_listed` and `Retry-After` (#27110, #27139). | `server/internal/assistant/todos.go` |
 | Unlink an Agent | `DELETE /api/v1/todos/{id}/agents/{mid}/{sid}` | Soft-releases the link with release or dismissal metadata and returns `{ok:true}`. | `server/internal/assistant/todos.go` |
 | Link a space | `PUT /api/v1/todos/{id}/spaces/{mid}/{space...}` | Links the whole space, returns `{ok:true,linked:N}`, and refuses completed rows with 409. | `server/internal/assistant/todos.go` |
 | Unlink a space | `DELETE /api/v1/todos/{id}/spaces/{mid}/{space...}` | Removes the space link and returns `{ok:true}`. | `server/internal/assistant/todos.go` |
@@ -231,7 +231,7 @@ manager returns `501 todos_pagination_unsupported` (`server/internal/hub/ownersh
 For the main `/todos` list, the default web still reads a merged, non-paginated list in
 `web/src/lib/store.ts` with `closed_limit:"20"` (all open to-dos plus up to 20 closed to-dos per manager, without `limit` or
 `cursor`), and `web/src/features/todos/list/useTodoList.ts` does not wire that main list to the page cursor. The
-only keyset consumer is the closed-history browser added for #15683: `web/src/features/todos/closed-history.ts`
+only keyset consumer is the closed-history browser added for #15683: `web/src/features/tasks/closed-history.ts`
 pages older closed rows with `limit:"50"` and per-manager cursors in `closedCursors` (`web/src/lib/store.ts`),
 loaded from `useTodoList.ts` through `loadOlderClosed`.
 

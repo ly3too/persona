@@ -89,6 +89,9 @@ type InboxItem struct {
 	ExternalRouteOf  string `json:"external_route_of,omitempty"`
 	externalMoves    []assistantwire.ExternalInboxEvent
 	externalChecking bool
+	// lastText is the newest message's full text (InboxThing.LastText, cleaned) for that message's external Inbox event,
+	// lastTextOf the Last it belongs to; noteReceived drops both, so they are never stored or listed.
+	lastText, lastTextOf string
 	// Agent is the AI twin's work on the item: judged by model 2, handled and drafted by the agent (inbox_agent.go).
 	Agent *InboxAgent `json:"agent,omitempty"`
 	// TodoForward records deterministic PR/Issue auto-forwarding of this item to a bound open to-do (#12492, inbox_forward.go).
@@ -373,7 +376,7 @@ func (it *InboxItem) listed() InboxItem {
 				a.State = AgentSkipped
 			}
 		}
-		a.Pending, a.Wake, a.SentOf, a.Lost = nil, false, "", nil
+		a.Pending, a.Wake, a.SentOf, a.Lost, a.RecoveryAttempts = nil, false, "", nil, 0
 		a.ProcessingTurn = ""
 		a.InterruptedByDisable = false
 		a.DeferredAt, a.WakeSlot = nil, false

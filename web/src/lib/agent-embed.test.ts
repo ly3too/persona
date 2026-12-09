@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
@@ -15,6 +16,8 @@ import {
   mapPersonaToAntigravityThemeVars,
   rewriteTailwindScriptTag,
 } from "./agent-embed-doc";
+import { CHART_TOKENS } from "./html-runtime/theme-tokens";
+import pageDefaults from "../styles.css?page-tokens";
 
 describe("localFileURLToHtmlPath", () => {
   it("parses valid local file:// HTML URLs across platforms", () => {
@@ -114,10 +117,13 @@ describe("agent-embed document shim, Tailwind rewrite, theme mapping, and CSP", 
         "--p-red": "#f87171",
         "--p-ai": "#a78bfa",
       },
+      chart: { "--series-1": "rgb(1 0 0)", "--series-2": "rgb(2 0 0)", "--series-3": "rgb(3 0 0)", "--series-4": "rgb(4 0 0)", "--hue-teal": "rgb(5 0 0)", "--hue-amber": "rgb(6 0 0)" },
     });
     for (const name of ANTIGRAVITY_THEME_VAR_NAMES) {
       expect(vars[name]).toBeTruthy();
     }
+    // the charts take the page's chart colors in order, not the role colors
+    for (let i = 1; i <= 6; i++) expect(vars[`--chart-${i}`]).toBe(`rgb(${i} 0 0)`);
     expect(vars["--background"]).toBe("#121316");
     expect(vars["--card"]).toBe("#1c1d22");
     expect(vars["--foreground"]).toBe("#f5f5f7");
@@ -125,6 +131,20 @@ describe("agent-embed document shim, Tailwind rewrite, theme mapping, and CSP", 
     expect(vars["--success"]).toBe("#34d399");
     expect(vars["--warning"]).toBe("#fbbf24");
     expect(vars["--error"]).toBe("#f87171");
+  });
+
+  it("fills a value the snapshot lacks with styles.css's default for the scheme, never a color of its own", () => {
+    for (const dark of [false, true]) {
+      const vars = mapPersonaToAntigravityThemeVars({ dark, vars: {} });
+      const defaults = dark ? pageDefaults.dark : pageDefaults.light;
+      const expected = { "--background": "page", "--card": "surface", "--sidebar": "canvas", "--card-border": "line", "--border": "line-strong", "--foreground": "ink", "--muted-foreground": "ink-2", "--placeholder": "ink-3", "--primary": "accent", "--primary-foreground": "accent-ink", "--secondary": "inset", "--accent": "accent-tint", "--success": "green", "--warning": "orange", "--error": "red" };
+      for (const [name, token] of Object.entries(expected)) {
+        expect(defaults[token], token).toBeTruthy();
+        expect(vars[name], name).toBe(defaults[token]);
+      }
+      // no page, no chart colors: the charts are left to the widget rather than given colors of our own
+      for (let i = 1; i <= CHART_TOKENS.length; i++) expect(vars[`--chart-${i}`]).toBeUndefined();
+    }
   });
 
   it("rewrites only the exact gstatic Tailwind script and keeps strict default-src 'none' CSP", () => {
@@ -173,6 +193,76 @@ describe("agent-embed document shim, Tailwind rewrite, theme mapping, and CSP", 
     expect(built.csp).not.toContain("tailwindcss.min.js");
     expect(built.srcDoc).toContain("<head>");
     expect(built.srcDoc).toContain("<div>Plain fragment</div>");
+  });
+
+  it("always places the CSP meta tag first inside <head> even with commented, delayed, embedded, or quoted-attribute <head>/<html> markup", () => {
+    const cases = [
+      {
+        name: "commented <head>",
+        html: '<!--<head>--><script src="https://evil.example/a.js"></script>',
+      },
+      {
+        name: "commented <html>",
+        html: '<!--<html>--><script src="https://evil.example/a.js"></script>',
+      },
+      {
+        name: "comment closed with --!> before script and fake <head>",
+        html: '<!-- c --!><script>window.x=1</script><head></head>',
+      },
+      {
+        name: "body markup before <head>",
+        html: '<div>body first</div><head></head><script>window.x=1</script>',
+      },
+      {
+        name: "author script before <head>",
+        html: '<script>window.x=1</script><head></head>',
+      },
+      {
+        name: "author <base> before <head>",
+        html: '<base href="https://evil.example/"><head></head><div>hi</div>',
+      },
+      {
+        name: "<head> inside script string",
+        html: '<script>const s = "<head>";</script><div>hi</div>',
+      },
+      {
+        name: "<head> inside attribute value",
+        html: '<div title="<head>">hi</div>',
+      },
+      {
+        name: "quoted > inside <head> attribute",
+        html: '<!DOCTYPE html><html><head data-x=">"><title>T</title></head><body>Hi</body></html>',
+      },
+      {
+        name: "quoted > inside <html> attribute",
+        html: '<!DOCTYPE html><html data-x=">"><body>Hi</body></html>',
+      },
+      {
+        name: "leading BOM and comments before real <html><head>",
+        html: '\uFEFF<!-- banner --><!DOCTYPE html><!-- c2 --><html lang="en"><!-- c3 --><head><title>T</title></head><body>Hi</body></html>',
+      },
+      {
+        name: "leading comment before bare <head>",
+        html: '<!-- banner --><head><title>T</title></head><body>Hi</body>',
+      },
+    ];
+
+    const parser = new DOMParser();
+    for (const tc of cases) {
+      const built = buildAgentEmbedDocument({
+        html: tc.html,
+        nonce: "nonce-csp",
+        theme: { dark: false, vars: {} },
+        localTailwindUrl: "https://hub.example/agent-embed/tailwindcss.min.js",
+      });
+      const doc = parser.parseFromString(built.srcDoc, "text/html");
+      const first = doc.head.firstElementChild;
+      expect(first?.tagName, tc.name).toBe("META");
+      expect(first?.getAttribute("http-equiv"), tc.name).toBe("Content-Security-Policy");
+      expect(first?.getAttribute("content"), tc.name).toBe(built.csp);
+      expect(doc.head.querySelector("style[data-persona-agent-embed-theme]"), tc.name).not.toBeNull();
+      expect(doc.head.querySelector("script[data-persona-agent-embed-shim]"), tc.name).not.toBeNull();
+    }
   });
 
   it("clamps heights to 450px on narrow viewports and 800px on wide viewports", () => {

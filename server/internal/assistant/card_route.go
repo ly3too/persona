@@ -17,6 +17,7 @@ import (
 	"github.com/nwverse/persona/server/internal/assistant/custody"
 	"github.com/nwverse/persona/server/internal/assistant/custody/custodyadapt"
 	"github.com/nwverse/persona/server/internal/assistant/dispatchcap"
+	"github.com/nwverse/persona/server/internal/assistant/relaypriority"
 	"github.com/nwverse/persona/server/internal/assistantwire"
 	"github.com/nwverse/persona/server/internal/compat"
 	"github.com/nwverse/persona/server/internal/devicecontrol"
@@ -594,7 +595,7 @@ func (s *Service) chainA2ATask(ctx context.Context, below, above a2aRef) string 
 	}
 	rows, _ := st.A2ALaunchesForTargets(ctx, below.Machine, []string{below.Session})
 	for _, r := range rows {
-		if r.SourceSession == above.Session && s.canonical(r.SourceMachine) == above.Machine && !a2aTerminal(r.State) {
+		if r.SourceSession == above.Session && s.canonical(r.SourceMachine) == above.Machine && !relaypriority.A2ATerminal(r.State) {
 			return r.ID
 		}
 	}

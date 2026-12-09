@@ -1583,9 +1583,15 @@ private struct AgentsList: View {
                 }
 
                 if !pinnedAgents.isEmpty {
+                    let pinnedKeys = pinnedAgents.map(\.key)
+                    let canReorderPinned = pinnedAgents.count > 1
                     listSection {
                         // No state word: the dot and the name's color already say it.
-                        ForEach(pinnedAgents) { s in slotRow(s, context: true, inStateSection: true) }
+                        ForEach(pinnedAgents) { s in
+                            slotRow(s, context: true, inStateSection: true,
+                                    pinnedOrder: canReorderPinned ? pinnedKeys : nil)
+                        }
+                        .onMove { model.movePinnedAgent(in: pinnedKeys, from: $0, to: $1) }
                     } header: {
                         SectionHeader(title: String(localized: "section.pinned", defaultValue: "Pinned"), count: nil, tone: StatusPalette.idle)
                     }
@@ -3896,12 +3902,13 @@ private struct AgentsList: View {
     @ViewBuilder private func slotRow(_ s: Session, context: Bool = false, inStateSection: Bool = false, cardLast: Bool? = nil,
                                       showHost: Bool = false, depth: Int = 0, pane: TabPanes.Role? = nil, branch: Bool = false,
                                       highlightReason: String? = nil, highlightPinned: Bool = false, hideTodoTag: Bool = false,
-                                      forHighlights: Bool = false) -> some View {
+                                      forHighlights: Bool = false, pinnedOrder: [SessionKey]? = nil) -> some View {
         let tasks = forHighlights ? [] : (lookup.projection?.tasks[s.key] ?? [])
         agentRow(s, context: context, inStateSection: inStateSection, cardLast: tasks.isEmpty ? cardLast : cardLast.map { _ in false },
                  showHost: showHost, depth: depth, pane: pane, branch: branch,
                  highlightReason: highlightReason, highlightPinned: highlightPinned, hideTodoTag: hideTodoTag,
-                 forHighlights: forHighlights)
+                 forHighlights: forHighlights, pinnedOrder: pinnedOrder)
+            .moveDisabled(pinnedOrder == nil)
         if !tasks.isEmpty {
             subtaskRows(s, tasks, depth: depth + (branch ? 1 : 0) + 1, cardLast: cardLast)
         }
@@ -3937,9 +3944,11 @@ private struct AgentsList: View {
         .listRowBackground(repoTree ? treeBackground(false) : floating ? AnyView(Color.clear) : nil)
         .listRowSeparator(floating || repoTree ? .hidden : .automatic)
         .accessibilityIdentifier("agents.subtasks")
+        .moveDisabled(true)
         if open {
             ForEach(rows) { task in
                 agentRow(task.session, cardLast: cardLast.map { $0 && task.id == rows.last?.id }, depth: depth + task.depth)
+                    .moveDisabled(true)
             }
         }
     }
@@ -3947,7 +3956,7 @@ private struct AgentsList: View {
     private func agentRow(_ s: Session, context: Bool = false, inStateSection: Bool = false, cardLast: Bool? = nil,
                           showHost: Bool = false, depth: Int = 0, pane: TabPanes.Role? = nil, branch: Bool = false,
                           highlightReason: String? = nil, highlightPinned: Bool = false, hideTodoTag: Bool = false,
-                          forHighlights: Bool = false) -> some View {
+                          forHighlights: Bool = false, pinnedOrder: [SessionKey]? = nil) -> some View {
         // Following the feed, the row's own `FeedRow` draws its last line and time: only the rest is the row's key.
         let shown = feed.following ? AgentsFeed.shape([s], searching: false).sessions[0] : s
         let open = treeSelected(s.key)
@@ -3957,11 +3966,13 @@ private struct AgentsList: View {
                              machine: rowMachine(s, context: context, forHighlights: forHighlights), rowStyle: listRowStyle?.rawValue, dense: !ownsTop,
                              pinned: model.isPinned(s.key),
                              muted: model.isMuted(s), open: open, highlightReason: highlightReason,
-                             highlightPinned: highlightPinned, hideTodoTag: hideTodoTag, forHighlights: forHighlights)
+                             highlightPinned: highlightPinned, hideTodoTag: hideTodoTag, forHighlights: forHighlights,
+                             pinnedOrder: pinnedOrder)
         return KeyedRow(key: key) {
             slotRowBody(s, context: context, inStateSection: inStateSection, cardLast: cardLast, showHost: showHost, depth: depth,
                         pane: pane, branch: branch, open: open, highlightReason: highlightReason,
-                        highlightPinned: highlightPinned, hideTodoTag: hideTodoTag, forHighlights: forHighlights)
+                        highlightPinned: highlightPinned, hideTodoTag: hideTodoTag, forHighlights: forHighlights,
+                        pinnedOrder: pinnedOrder)
         }
         .onAppear { if paginationArmed { Task { await model.sessionLists.appeared(s) } } }
         // Not `.equatable()`: through an `EquatableView` the row's list traits (insets, separator, background) were
@@ -4012,7 +4023,8 @@ private struct AgentsList: View {
     /// `open`: the Mac's agent open beside the list; By Repository's cards on iOS, the one whose row is washed.
     private func slotRowBody(_ s: Session, context: Bool, inStateSection: Bool, cardLast: Bool?, showHost: Bool, depth: Int,
                              pane: TabPanes.Role?, branch: Bool, open: Bool = false, highlightReason: String? = nil,
-                             highlightPinned: Bool = false, hideTodoTag: Bool = false, forHighlights: Bool = false) -> some View {
+                             highlightPinned: Bool = false, hideTodoTag: Bool = false, forHighlights: Bool = false,
+                             pinnedOrder: [SessionKey]? = nil) -> some View {
         let level = depth + (branch ? 1 : 0)
         return Group {
             if searching {
@@ -4061,9 +4073,9 @@ private struct AgentsList: View {
                                       on: searching && compact))
             .contextMenu { () -> AnyView in
                 #if os(iOS)
-                AnyView(AgentActionMenuReader(session: s, handlers: rowActions)) // not the row's to observe (#10231)
+                AnyView(AgentActionMenuReader(session: s, pinnedOrder: pinnedOrder, handlers: rowActions)) // not the row's to observe (#10231)
                 #else
-                AnyView(AgentRowMenu(s, model: model, actions: rowActions).equatable())
+                AnyView(AgentRowMenu(s, model: model, actions: rowActions, pinnedOrder: pinnedOrder).equatable())
                 #endif
             }
     }
@@ -4127,6 +4139,7 @@ nonisolated struct SlotRowKey: Equatable, Sendable {
     var highlightPinned: Bool = false
     var hideTodoTag: Bool = false
     var forHighlights: Bool = false
+    var pinnedOrder: [SessionKey]? = nil
 }
 
 /// A view drawn again only when its `key` changes or what its body watches does (its `==`).
@@ -5933,19 +5946,6 @@ struct MachineSectionHeader: View {
     }
 }
 
-/// An Agent's chat on the Agents stack tells the shell while it is on screen (#26673): the Tab Bar layout draws its bar
-/// over an Agent's chat at the top of that stack, and over no other pushed page. Counted, not a flag: a chat pushed over
-/// another can appear before the one under it has gone, and a page pushed over the chat makes it go.
-private struct AgentChatInFront: ViewModifier {
-    @Environment(\.shell) private var shell
-
-    func body(content: Content) -> some View {
-        content
-            .onAppear { shell?.agentChatsShown += 1 }
-            .onDisappear { if let shell, shell.agentChatsShown > 0 { shell.agentChatsShown -= 1 } }
-    }
-}
-
 /// The pages the Agents list opens, in either layout (`SplitNavigation`).
 private struct AgentsDestinations: ViewModifier {
     @Binding var path: NavigationPath
@@ -5968,7 +5968,7 @@ private struct AgentsDestinations: ViewModifier {
     private func agents(_ content: Content) -> some View {
         content
             .navigationDestination(for: SessionKey.self) { key in
-                ChatView(key: key).id(key).splitDetailPage(ownsBack: true).modifier(AgentChatInFront())
+                ChatView(key: key).id(key).splitDetailPage(ownsBack: true)
             }
             .navigationDestination(for: SpaceRoute.self) { r in SpaceView(spaceKey: r.id).splitDetailPage() }
             .navigationDestination(for: MachineRoute.self) { r in MachineSpacesView(ref: r.ref).splitDetailPage() }

@@ -1109,6 +1109,7 @@ struct ChatView: View {
                                        closeout: branchView?.viewingHistory == true ? false : (shownCloseout != nil), children: childStamp, modes: modes.map { "\($0.kind)@\($0.at.timeIntervalSince1970)" },
                                        turnChanges: showsTurnChanges, cwd: showsTurnChanges ? (session?.cwd ?? "") : "",
                                        botmuxMode: botmuxMode, botmuxSession: isBotmuxSession, branchStamp: branchStamp,
+                                       collaborationRoles: model.collaborationRolesEnabled(for: shownKey),
                                        engineHistoryKey: engineHistoryKey, engineHistoryVersion: engineHistoryVersion)
         if scratch.linesKey == key { return scratch.lines }
         var blocks = store.blocks
@@ -1120,6 +1121,7 @@ struct ChatView: View {
             blocks = built.blocks
         }
         var builder = lineBuilder
+        builder.collaborationRoles = key.collaborationRoles
         var seen = model.childIndex.seen
         builder.childPlaces = ChildSessions.places(kids, seen: &seen)
         model.childIndex.seen = seen
@@ -1811,6 +1813,8 @@ struct ChatView: View {
             .chatPinned(id)
         case .supervisionInput(let item):
             SupervisionInputLine(item: item)
+        case .collaboration(let collaboration):
+            CollaborationRoleLine(collaboration: collaboration, parent: shownKey, pinKey: line.id)
         case .row(let r):
             if r.errorCandidate != nil, let card = turnErrorCard(line, raw: r.errorCandidate?.text) { card } else { rowView(r, isLatest: false, live: true, showsSource: line.showsSource, hidesPrompt: line.hidesPrompt) }
         case .answerPart(let item, let part, let index, let count):
@@ -1831,7 +1835,9 @@ struct ChatView: View {
             EngineSwitchDividerView(
                 handoff: handoff,
                 item: item,
-                sourceKey: SessionKey(group: shownKey.group, machineID: shownKey.machineID, sessionID: sourceSessionID)
+                sourceKey: SessionKey(group: shownKey.group, machineID: shownKey.machineID, sessionID: sourceSessionID),
+                manager: session?.manager ?? model.assistantItemManagers[shownKey] ?? model.namedMachine(shownKey.machineRef)?.manager,
+                allowsActions: session.map { !$0.hasSource || $0.canSend } == true
             ).equatable()
         case .engineHistoryNotice(_, let kind):
             EngineHistoryNoticeRow(kind: kind) {
@@ -3331,6 +3337,8 @@ struct ChatView: View {
                 for case .call(let c) in steps where c.use.toolUseID == id { return true }
             case .agentOut(_, let c):
                 if c.use.toolUseID == id { return true }
+            case .collaboration(let activity):
+                if activity.call.use.toolUseID == id { return true }
             case .agents(_, let calls, _, _):
                 if calls.contains(where: { $0.use.toolUseID == id }) { return true }
             case .supervision(_, let inner, _, _):
@@ -3349,6 +3357,8 @@ struct ChatView: View {
             case .workStep(_, .step(.call(let c)), _) where c.use.toolUseID == id:
                 return line.id
             case .agentOut(_, let c) where c.use.toolUseID == id:
+                return line.id
+            case .collaboration(let activity) where activity.call.use.toolUseID == id:
                 return line.id
             case .agents(_, let calls, _, _) where calls.contains(where: { $0.use.toolUseID == id }):
                 return line.id
@@ -3397,6 +3407,13 @@ struct ChatView: View {
                         }
                         return (supervisionID, line.id)
                     }
+                case .collaboration(let activity) where activity.call.use.toolUseID == id:
+                    if let sid = supervisionID, !isSupervisionOpen(sid) {
+                        var t = Transaction()
+                        t.disablesAnimations = true
+                        withTransaction(t) { flipSupervision(sid) }
+                    }
+                    return (supervisionID, line.id)
                 case .supervision(let sid, let inner, _, _):
                     if let found = locate(in: inner, supervisionID: supervisionID ?? sid) { return found }
                 default: break
@@ -4707,6 +4724,16 @@ struct ChatView: View {
             // so the capsule stays in the middle and no narrower; the open ⋯'s square to hit. Drawn bare like ‹: the
             // bar is 40 pt, no room for the open header's 44 pt glass. The goal, the loop and background work and the
             // mode are in the open header, a tap away.
+            if canShareAgentSession {
+                Button { Haptics.tap(); sharingAgentSession = true } label: {
+                    ThemedIcon(Theme.Icon.share).font(Theme.Font.secondaryStrong).dynamicTypeSize(...DynamicTypeSize.xxLarge)
+                        .scaledFrame(width: Theme.Size.tapTarget, height: Theme.Size.tapTarget)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Share")
+                .accessibilityIdentifier("chat.compactShare")
+            }
             moreMenu {
                 ThemedIcon(Theme.Icon.more).font(Theme.Font.secondaryStrong).dynamicTypeSize(...DynamicTypeSize.xxLarge)
                     .scaledFrame(width: Theme.Size.tapTarget, height: Theme.Size.tapTarget)
@@ -5219,9 +5246,13 @@ struct ChatView: View {
     // stack for every row at once (over 250 KB), the session page's deepest path (`MainPagesStackTests`). What shows,
     // and in which order, is unchanged.
 
+    private var canShareAgentSession: Bool {
+        style == .dev && !model.isDemo && session != nil && session?.assistant == false
+    }
+
     @inline(never) private func headerRowOne() -> AnyView {
-        // One container for the row's glass (back, the terminal, ⋯): drawn together instead of as separate glasses.
-        GlassGroup(spacing: 8) {
+        // One container for the row's glass (back, share, ⋯): drawn together instead of as separate glasses.
+        GlassGroup(spacing: Theme.Space.s) {
             HStack(spacing: Theme.Space.s) {
                 headerBack
                 if pane == .chat, let expand = host?.expand { hostedExpandButton(expand) }
@@ -5231,6 +5262,16 @@ struct ChatView: View {
                 // Hosted, the goal and a /loop or background work are small marks here, as in the folded bar:
                 // the header stays one row (#3255).
                 if host != nil { hostedMarks }
+                if canShareAgentSession {
+                    Button { Haptics.tap(); sharingAgentSession = true } label: {
+                        ThemedIcon(Theme.Icon.share).font(Theme.Font.heading).dynamicTypeSize(...DynamicTypeSize.xxLarge).scaledFrame(width: Theme.Size.tapTarget, height: Theme.Size.tapTarget)
+                            .contentShape(.circle)
+                    }
+                    .buttonStyle(.plain)
+                    .surface(interactive: true, in: .circle)
+                    .accessibilityLabel("Share")
+                    .accessibilityIdentifier("chat.share")
+                }
                 // Files (a swipe to the left now quotes a message, #1058), the terminal (it comes up from the
                 // bottom, TerminalCover) and Git are in ···: one button there (#1205).
                 moreMenu {
@@ -5436,6 +5477,10 @@ struct ChatView: View {
                         Label(paneBadges[p].map { String(localized: "\(p.title) (\($0))") } ?? p.title, systemImage: p.symbol)
                     }
                 }
+            }
+            if canShareAgentSession {
+                Button { Haptics.tap(); sharingAgentSession = true } label: { Label("Share", systemImage: Theme.Icon.share) }
+                    .accessibilityIdentifier("chat.share")
             }
             Menu { moreMenuItems } label: { Label("More", systemImage: Theme.Icon.more) }
         }
@@ -6427,11 +6472,14 @@ struct ChatView: View {
                 return relayed ? MessageSource.body(whole) : whole.text ?? ""
             }
         }
-        let share = menu.shareMessage(text: bar.text, isUser: bar.isUser, date: bar.date)
+        // A picked user row supplies transcript text to the single-message share card.
+        let shareText = role == .user || role == .other ? ForwardMessage.body(bar.text, limit: .max) : bar.text
+        let share = menu.shareMessage(text: shareText, isUser: bar.isUser, date: bar.date)
         // A forwarded photo is decoded off the main actor and no larger than a picked one, as the composer will send it
         // (`MessagePhotos.payload`; docs/apple/performance.md, P8).
         let side = MessagePhotos.maxSide
-        return ForwardDraft(source: source, raw: raw, full: full, images: bar.isUser ? UserBubble.imagePaths(raw) : [],
+        let images = bar.isUser ? UserBubble.imagePaths(ContextRef.parse(raw).rest) : []
+        return ForwardDraft(source: source, raw: raw, full: full, images: images,
                             loadImage: { [model, cwd = s?.cwd] path in
                                 guard let data = try? await model.api(key.group)?.fileBytes(machine: key.machineID, path: path, cwd: cwd)
                                 else { return nil }
@@ -7268,7 +7316,7 @@ struct Composer: View, Equatable {
     private var promptCommands: [PromptCommand] {
         // The main conversation adds `/clear` (#5100). The quick messages, /loop, /permissions, saved prompts (#9436) and extension prompts stay.
         var commands = PromptItems.commands(clear: canClear && !offersMainClear && !status.isActive && !clearing, loop: canLoop,
-                                            permissions: canPickPermissions)
+                                            permissions: canPickPermissions, includeMaintenance: composerOffersMaintenance)
             + PromptItems.saved(savedPrompts.prompts)
             + declarations.prompts.map {
             PromptCommand(String(localized: "/extension/\($0.title)", comment: "Menu name of a prompt an extension adds"), detail: $0.ownerName, insert: $0.text)
@@ -7280,6 +7328,14 @@ struct Composer: View, Equatable {
             commands.append(PromptCommand(MainClearCommand.word, detail: String(localized: "Clear the chat and start over")))
         }
         return commands
+    }
+
+    private var composerOffersMaintenance: Bool {
+        #if os(iOS)
+        !assistantChrome
+        #else
+        true
+        #endif
     }
 
     /// Quick messages and /clear in the + menu (`ComposerRow`, and an agent's in the shell).
@@ -7313,7 +7369,7 @@ struct Composer: View, Equatable {
         let assistant = model.session(key)?.assistant == true
         let agentList = !shellChat && !assistant && plain
         // The prompt bar has its own "/" menu; this list is the shell's and the plain input line's.
-        let mainList = offersMainClear && plain
+        let mainList = isMainAssistantChat && plain
         let saved = plain ? savedPrompts.prompts : []
         if assistant, !mainList {
             var base = (!shellChat && plain && canPickPermissions) ? [SlashMenuRow.permissions] : []
@@ -7325,7 +7381,7 @@ struct Composer: View, Equatable {
         return SlashMenuRow.slashRows(draft: text, picked: slashPicked, showsList: agentList || mainList,
                                        model: model.session(key)?.takesModelCommand == true, permissions: canPickPermissions,
                                        loop: canLoop, agentClear: canClear && !status.isActive && !clearing, mainClear: offersMainClear,
-                                       saved: saved)
+                                       saved: saved, includeMaintenance: composerOffersMaintenance)
     }
 
     /// A "/" row picked: its text in the box to send or edit, as on the web; an agent's /clear asks first, as the + menu's.
@@ -7355,7 +7411,8 @@ struct Composer: View, Equatable {
     /// The `@word` before the caret, for the @ list (`ComposerMentionMenu`, #2319): in the shell's composer while it has
     /// the keyboard, an agent's chat and Persona's alike, as on the web.
     private var mentionToken: MentionToken? {
-        guard usesShellComposer, focused else { return nil }
+        guard focused,
+              usesShellComposer || (StyleSpec.current.components != .beautiful && offersRoleMentions) else { return nil }
         if TypedText.composingFocused { return nil } // Pinyin still marked: the list waits for the confirmed words
         return MentionToken.at(text, selection: selection)
     }
@@ -7365,8 +7422,10 @@ struct Composer: View, Equatable {
     private var mentionSource: MentionSource {
         MentionSource(machine: key.machineRef, cwd: model.session(key)?.cwd,
                       files: { MentionRows.usedPaths(model.chat(key).items) }, except: key,
-                      workspaces: offersWorkspaceMentions)
+                      workspaces: offersWorkspaceMentions, roles: offersRoleMentions, rolesOnly: !usesShellComposer)
     }
+
+    private var offersRoleMentions: Bool { model.collaborationRolesEnabled(for: key) }
 
     private var offersWorkspaceMentions: Bool {
         #if os(iOS)
@@ -7696,14 +7755,14 @@ struct Composer: View, Equatable {
                                  send: { deliverOrGate() }) {
                     #if os(iOS)
                     // The iPhone's tap opens the panel, its touch and hold this menu; the iPad's + is the menu, with
-                    // Photos and Files first. The rest is the panel's More tab (#3225).
+                    // Photos and Files first.
                     if attachOpener == nil {
                         Section {
                             Button { showPhotos = true } label: { Label("Photos", systemImage: Theme.Icon.photos) }
                             Button { showFiles = true } label: { Label("Files", systemImage: Theme.Icon.file) }
                         }
                     }
-                    AttachMenuItems(sections: attachMoreSections)
+                    AttachMenuItems(sections: attachMenuSections)
                     #else
                     Button { showPhotos = true } label: { Label("Photos", systemImage: Theme.Icon.photos) }
                     if CameraPicker.isAvailable {
@@ -7739,6 +7798,7 @@ struct Composer: View, Equatable {
                                stop: status.isActive && model.session(key)?.canInterrupt == true ? { Task { await model.interrupt(key) } } : nil,
                                attach: PromptItems.attachments(camera: CameraPicker.isAvailable, modules: Modules.registry.composerActions)
                                    + (model.voice?.listsVoiceChat == true ? [PromptItems.voice] : []),
+                               offersRoles: offersRoleMentions,
                                mentions: mentions,
                                commands: promptCommands,
                                models: canPickModel ? PromptItems.composerModels(running: model.session(key)?.model, list: runningModels) : [],
@@ -7825,7 +7885,9 @@ struct Composer: View, Equatable {
                     Button { showFiles = true } label: { Label("Files", systemImage: Theme.Icon.file) }
                     voiceMenuItem
                     extensionPrompts
+                    #if !os(iOS)
                     quickCommands
+                    #endif
                 }
             }
         }
@@ -8038,46 +8100,30 @@ struct Composer: View, Equatable {
     }
 
     #if os(iOS)
-    private var attachHost: AttachSheetHost<AttachMoreRows> {
+    private var attachHost: AttachSheetHost {
         // past the hub's pictures a pick goes as a file (`add`), so the panel takes as many as the files have room for too
         AttachSheetHost(panel: attachPanel, caption: textBinding,
                         photoRoom: model.imageLimits(key.group).roomLeft(holding: images.count) + max(0, FileAttachments.most - files.items.count),
                         videoRoom: max(0, VideoAttachments.most - videos.items.count),
                         camera: CameraPicker.isAvailable ? { showCamera = true } : nil,
-                        files: { showFiles = true }, allPhotos: { showPhotos = true }, showsMore: true,
-                        more: { AttachMoreRows(panel: attachPanel, sections: attachMoreSections) },
+                        scan: DocumentScanner.isAvailable ? { showScan = true } : nil,
+                        files: { showFiles = true }, allPhotos: { showPhotos = true },
+                        reference: { action in
+                            switch action {
+                            case .mention: typeMention()
+                            case .pick(let kind): contextPick = kind
+                            }
+                        },
                         finish: attachFinished)
     }
 
-    /// What + offers besides photos and files (#3225), one list for three places: the panel's More tab, the iPhone's touch
-    /// and hold on +, and the iPad's + menu under Photos and Files. The most used first (the menu puts it nearest the
-    /// finger): the camera and (Persona's main conversation) Meeting Recording, Mention, an Agent's Quick Commands, then
-    /// extension prompts. No voice or call rows (#9887 one button): the composer's phone icon is the one voice entry.
-    /// Rows a chat or device can never use are left out; an Agent's /clear while it works is dimmed. The main
-    /// conversation's /clear stays in "/" and the title menu, never this attachment list (#18013).
-    private var attachMoreSections: [AttachMoreSection] {
-        var sections = AttachMoreSection.common(camera: CameraPicker.isAvailable ? { showCamera = true } : nil,
+    /// The attachment menu on iPhone (touch and hold) and on iPad (tap).
+    private var attachMenuSections: [AttachMenuSection] {
+        var sections = AttachMenuSection.common(camera: CameraPicker.isAvailable ? { showCamera = true } : nil,
                                                 scan: DocumentScanner.isAvailable ? { showScan = true } : nil,
                                                 modules: Modules.registry.composerActions, open: { moduleSheet = $0 },
-                                                // As the sidebar's (#3723): records the meeting with Recordings open, or opens the one running.
-                                                // Not with the hub's recording module off (#15214).
-                                                meeting: isMain && RecordingModule.allowance.offersWrites
-                                                    ? { Task { await MeetingRecorder.shared.startMeeting(inForeground: true) } } : nil,
                                                 mention: { typeMention() }, context: { contextPick = $0 })
-        if !shellChat || offersMainClear {
-            var rows = SlashCommand.commands(loop: canLoop).map { cmd in
-                AttachMoreRow(id: "attach-command-\(cmd.title)", title: cmd.title, symbol: cmd.symbol, word: cmd.word) {
-                    if cmd.drafts { startDraft(cmd.text) } else { Task { await sendText(cmd.text) } }
-                }
-            }
-            if !offersMainClear, canClear {
-                rows.append(AttachMoreRow(id: "attach-clear", title: String(localized: "Clear Context /clear"), symbol: Theme.Icon.clearContext,
-                                          word: "/clear", destructive: true, disabled: status.isActive || clearing) { confirmClear = true })
-            }
-            sections.append(AttachMoreSection(id: "commands", title: String(localized: "Quick Commands [Chat View c813e6]"), rows: rows,
-                                              symbol: Theme.Icon.quickCommands))
-        }
-        if let prompts = AttachMoreSection.prompts(declarations.prompts, fill: { prompt in
+        if let prompts = AttachMenuSection.prompts(declarations.prompts, fill: { prompt in
             text = ExtensionTextContributions.filling(prompt)
             selection = TextSelection(insertionPoint: text.endIndex)
             focused = true
@@ -8240,15 +8286,15 @@ struct SlashCommand: Identifiable {
     var word: String
     var detail: String
     var text: String
-    /// Picking it only types `text` into the box, to be finished before sending (/loop); the others send at once from
-    /// the + menu.
+    /// Picking it only drafts the text in the legacy menu (/loop).
     var drafts = false
+    var maintenance = false
     var id: String { word }
 
     static let all: [SlashCommand] = [
         SlashCommand(title: String(localized: "Continue", comment: "Slash command title: let the agent keep going"), symbol: "forward", word: String(localized: "/continue", comment: "Slash command word the user can type"), detail: String(localized: "Let it keep going"), text: String(localized: "Continue")),
-        SlashCommand(title: String(localized: "Compact Context /compact"), symbol: Theme.Icon.collapseAll, word: "/compact", detail: String(localized: "Compact context"), text: "/compact"),
-        SlashCommand(title: String(localized: "View Context /context"), symbol: "chart.pie", word: "/context", detail: String(localized: "View context"), text: "/context"),
+        SlashCommand(title: String(localized: "Compact Context /compact"), symbol: Theme.Icon.collapseAll, word: "/compact", detail: String(localized: "Compact context"), text: "/compact", maintenance: true),
+        SlashCommand(title: String(localized: "View Context /context"), symbol: "chart.pie", word: "/context", detail: String(localized: "View context"), text: "/context", maintenance: true),
         SlashCommand(title: String(localized: "Commit and Push"), symbol: "arrow.up.doc", word: String(localized: "/commit", comment: "Slash command word the user can type"), detail: String(localized: "Commit by the conventions and push"), text: String(localized: "Commit the current changes following the conventions and push them", comment: "Message sent to the agent when the command is picked")),
         SlashCommand(title: String(localized: "Report Progress"), symbol: Theme.Icon.list, word: String(localized: "/report", comment: "Slash command word the user can type"), detail: String(localized: "Report progress and what's left"), text: String(localized: "Briefly report your progress so far and what's left", comment: "Message sent to the agent when the command is picked")),
     ]
@@ -8258,7 +8304,10 @@ struct SlashCommand: Identifiable {
                                    text: LoopCommand.text, drafts: true)
 
     /// What a session's composer offers: /loop only to Claude agents (`LoopCommand.offered`).
-    static func commands(loop: Bool) -> [SlashCommand] { loop ? all + [Self.loop] : all }
+    static func commands(loop: Bool, includeMaintenance: Bool = true) -> [SlashCommand] {
+        let commands = includeMaintenance ? all : all.filter { !$0.maintenance }
+        return loop ? commands + [Self.loop] : commands
+    }
 }
 
 /// Over the composer while the draft is a /loop command: what it will repeat and how often, or what it still lacks
@@ -8320,10 +8369,12 @@ struct SlashMenuRow: Identifiable, Equatable {
     /// The rows an agent's chat offers: /model where the phone can pick one, /permissions where its mode can be switched
     /// (`SessionModes.offersPermissionsCommand`), /loop for a Claude agent (`LoopCommand.offered`), /clear where the pane
     /// takes it.
-    static func rows(model: Bool, permissions: Bool = false, loop: Bool = false, clear: Bool) -> [SlashMenuRow] {
-        let quick = SlashCommand.all.sorted { (order.firstIndex(of: $0.word) ?? order.count) < (order.firstIndex(of: $1.word) ?? order.count) }
+    static func rows(model: Bool, permissions: Bool = false, loop: Bool = false, clear: Bool,
+                     includeMaintenance: Bool = true) -> [SlashMenuRow] {
+        let quick = SlashCommand.commands(loop: false, includeMaintenance: includeMaintenance)
+            .sorted { (order.firstIndex(of: $0.word) ?? order.count) < (order.firstIndex(of: $1.word) ?? order.count) }
         var out = quick.map { SlashMenuRow(word: $0.word, detail: $0.detail, text: $0.text) }
-        if model { out.append(.model) }
+        if model, includeMaintenance { out.append(.model) }
         if permissions { out.append(.permissions) }
         if loop { out.append(.loop) }
         if clear { out.append(.clear) }
@@ -8335,9 +8386,11 @@ struct SlashMenuRow: Identifiable, Equatable {
     /// `saved`: the current assistant's saved prompts (#9436), after the chat's own commands, in their list's order; a chat
     /// with no commands of its own (`showsList` false) still lists them, as the web does.
     static func slashRows(draft: String, picked: String?, showsList: Bool, model: Bool, permissions: Bool = false, loop: Bool,
-                          agentClear: Bool, mainClear: Bool, saved: [SavedPrompt] = []) -> [SlashMenuRow] {
+                          agentClear: Bool, mainClear: Bool, saved: [SavedPrompt] = [], includeMaintenance: Bool = true) -> [SlashMenuRow] {
         guard showsList || !saved.isEmpty, draft.hasPrefix("/"), draft != picked else { return [] }
-        var listed = showsList ? rows(model: model, permissions: permissions, loop: loop, clear: agentClear && !mainClear) : []
+        var listed = showsList
+            ? rows(model: model, permissions: permissions, loop: loop, clear: agentClear && !mainClear, includeMaintenance: includeMaintenance)
+            : []
         if showsList, mainClear, !listed.contains(where: { $0.word == Self.clear.word }) { listed.append(.clear) }
         listed += saved.map(Self.saved)
         return matching(draft, in: listed)
@@ -8699,6 +8752,7 @@ struct ChatLine: Identifiable {
         /// input's source for a background round (docs/apple/ios.md "Background rounds"), nil for a supervision round.
         case supervision(id: String, lines: [ChatLine], live: Bool, source: MessageSource?)
         case supervisionInput(Item)
+        case collaboration(CollaborationCall)
         case row(ChatRow)
         case work(id: String, items: [WorkItem], live: Bool, start: Date?, end: Date?)
         case userImages(id: String, items: [Item])
@@ -8749,6 +8803,7 @@ struct ChatLine: Identifiable {
             switch self {
             case .supervision(let id, _, _, _): id
             case .supervisionInput(let item): item.id
+            case .collaboration(let activity): "collaboration-" + activity.call.id
             case .row(let r): r.id
             case .work(let id, _, _, _, _): id
             case .workStep(let group, let item, _): group + "/" + item.id
@@ -8800,6 +8855,7 @@ struct ChatLine: Identifiable {
         Self(.supervision(id: id, lines: lines, live: live, source: source))
     }
     static func supervisionInput(_ item: Item) -> Self { Self(.supervisionInput(item)) }
+    static func collaboration(_ call: ToolCall, handle: String) -> Self { Self(.collaboration(CollaborationCall(call, handle: handle))) }
     static func row(_ row: ChatRow) -> Self { Self(.row(row)) }
     static func work(id: String, items: [WorkItem], live: Bool, start: Date?, end: Date?) -> Self {
         Self(.work(id: id, items: items, live: live, start: start, end: end))
@@ -8866,6 +8922,7 @@ struct ChatLine: Identifiable {
         switch content {
         case .supervision(_, let lines, _, _): return lines.contains { $0.holds(id) }
         case .supervisionInput(let item): return item.id == id
+        case .collaboration(let activity): return activity.call.id == id || activity.call.result?.id == id
         case .row(let r): return r.id == id
         case .answerPart(let item, _, _, _): return item.id == id
         case .recaps(_, let items): return items.contains { $0.id == id }
@@ -9829,6 +9886,7 @@ final class ChatScratch {
         var botmuxMode: BotmuxDisplayMode = .decoded
         var botmuxSession = false
         var branchStamp = ""
+        var collaborationRoles = false
         var engineHistoryKey = ""
         var engineHistoryVersion = 0
     }

@@ -1,5 +1,36 @@
 # Lessons: web UI and interactions
 
+## Prove a command read-only on the server, not with a page tokenizer (#27351)
+
+The approval card's read-only title and one-click Allow came from a regular-expression tokenizer in
+`lib/approval-action.ts`. Any shape it could not read, such as `2>/dev/null`, `2>&1` or `< file`, fell back to
+"unknown" and the second confirmation, even for a pipeline of `find`, `sort` and `head`. Widening the regex would
+only move the edge. The manager now proves the command with a real shell parser (`server/internal/shellread`) and
+sends `read_only_command`. The page follows the flag for what it cannot read, but keeps its own classification
+wherever it recognizes an effect (`rm`, `git push`).
+
+## Keep both assistant owners in conflicting Settings links (#27231)
+
+A Settings action can name its source assistant while its destination names another. Keep both claims in the
+URL and show the conflict before mounting the catalog, its scope bar, or extension discovery for Settings
+search. Rebuilding the unresolved link from the parsed view loses the conflict on reload and opens the current
+assistant's list.
+
+## Wait for the sidebar to finish opening before scrolling to a row (#27217)
+
+An expanding sidebar can clip its full-width layer while the list inside already reports valid row geometry.
+Use the shell's transition state to resume row scrolling after the opening commit, including when reduced
+motion skips the transition. A list's own transition events cannot report that its outer column has finished.
+
+## A box that scrolls itself needs every ancestor to stop growing (#27121)
+
+Personal To-dos put the shared calendar in a page container with `overflow-y-auto` and a child without `min-h-0`, so
+the day's 1,152 px axis stretched the page instead of scrolling inside its own box. Nothing looked broken in a test:
+the calendar's `scrollTop = …` (open at the moment or the first to-do) silently hit a box with nothing to scroll, the
+day opened at 0:00, and its head and All day row scrolled away with the page. A view that scrolls inside itself (an
+axis, a board) needs `min-h-0` on every flex ancestor and no scrolling ancestor; check it in a browser by comparing the
+inner box's `scrollHeight` with its `clientHeight` after the page loads.
+
 ## Apply Markdown rendering limits to blocks (#26219)
 
 An oversized card can make a reply exceed the parser's budget even when its prose is short. Split card fences with the Hub's
@@ -567,9 +598,12 @@ number of entries in each first-screen chunk's `export{…}` between the two bui
 
 #3962's fix (a small module of its own) does not work for a chunk that may load before App, such as the Developing
 Persona recorder's: a module both it and App import becomes a new chunk on the first screen. The To-dos view's shadow
-reads `lib/todo-triage.ts` through App's re-export instead (`view-shadow.test.ts` fails on a value import there); a direct
+reads `lib/todo-triage.ts` through App's re-export instead (`todo-view-shadow.test.ts` fails on a value import there); a direct
 import split the triage out at about 700 B. Under `npm run dev` an edit to the triage then reloads the page rather than
 refreshing it in place.
+
+Moving a lazy entry also moves its path in `web/src/i18n/early-entries.json`. Vitest can resolve the new import even
+while the production build rejects the old catalog entry.
 
 ## A change's first-screen cost depends on the main it is measured on (#6348)
 

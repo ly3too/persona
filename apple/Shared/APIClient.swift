@@ -2065,6 +2065,8 @@ nonisolated struct APIClient: Sendable {
         var taskWorkspacePreference: String?
         /// Every Agent Persona starts gets a quiet, supervised task (#3617). Off by default.
         var agentTasks: Bool?
+        /// Opt-in durable wait_until tool for supervised execution Agents. nil from an older hub hides the switch.
+        var waitUntil: Bool?
         /// Close an Agent's terminal tab when its session ends (#10355). Off by default.
         var closeEndedTerminals: Bool?
         var herdrTerminalReclaim: Bool?
@@ -2104,6 +2106,8 @@ nonisolated struct APIClient: Sendable {
         var agentsHighlights: Bool?
         /// Experimental worktree build cache switch (#26264, #26378); off by default, nil from an older hub.
         var worktreeBuildCache: Bool?
+        /// Collaboration roles are off by default. An older hub omits the field.
+        var collaborationRoles: Bool?
         /// Settings preview Labs switch (#24134); off by default, nil from an older hub.
         var settingsV2: Bool?
         /// Follow-up messages sent while the assistant is replying (#3278, #23266): false = queue (default), true = send immediately; nil from an older hub.
@@ -2130,6 +2134,7 @@ nonisolated struct APIClient: Sendable {
             case nextSuggestions = "next_suggestions", kbTopics = "kb_topics"
             case startRequestedTasks = "start_requested_tasks", taskWorkspacePreference = "task_workspace_preference"
             case agentTasks = "agent_tasks", idleCloseHours = "idle_close_hours", archiveClosedDays = "archive_closed_days"
+            case waitUntil = "wait_until"
             case closeEndedTerminals = "close_ended_terminals"
             case herdrTerminalReclaim = "herdr_terminal_reclaim"
             case herdrTerminalGraceMinutes = "herdr_terminal_grace_minutes"
@@ -2146,6 +2151,7 @@ nonisolated struct APIClient: Sendable {
             case autopullIdleDirections = "autopull_idle_directions"
             case agentsHighlights = "agents_highlights"
             case worktreeBuildCache = "worktree_build_cache"
+            case collaborationRoles = "collaboration_roles"
             case settingsV2 = "settings_v2"
             case interjectBackground = "interject_background"
             case visualAnswersDensity = "visual_answers_density"
@@ -2289,6 +2295,8 @@ nonisolated struct APIClient: Sendable {
         var recentTaskChats: Bool?
         /// The whole conversation order (#23285): `[]` goes back to activity time; nil leaves it as it is.
         var conversationOrder: [String]?
+        /// The whole pinned-direction order (#26887): nil leaves it as it is.
+        var leaderOrder: [String]?
         var meetingAttendanceDefault: String?
         var mainSupervisesOwnTasks: Bool?
         /// Routine supervision digest switch and minute windows (#24025); nil leaves each unchanged.
@@ -2306,6 +2314,8 @@ nonisolated struct APIClient: Sendable {
         var startRequestedTasks: Bool?
         var taskWorkspacePreference: String?
         var agentTasks: Bool?
+        /// Opt-in durable wait_until tool for supervised execution Agents. nil from an older hub hides the switch.
+        var waitUntil: Bool?
         var closeEndedTerminals: Bool?
         var herdrTerminalReclaim: Bool?
         var herdrTerminalGraceMinutes: Int?
@@ -2332,6 +2342,8 @@ nonisolated struct APIClient: Sendable {
         /// Experimental worktree build cache Labs switch with optimistic lock (#26264, #26378).
         var worktreeBuildCache: Bool?
         var expectedWorktreeBuildCache: Bool?
+        var collaborationRoles: Bool?
+        var expectedCollaborationRoles: Bool?
         var settingsV2: Bool?
         /// Follow-up messages sent while the assistant is replying (#3278, #23266): false = queue (default), true = send immediately.
         var interjectBackground: Bool?
@@ -2347,13 +2359,14 @@ nonisolated struct APIClient: Sendable {
             case supervisionDigestEnabled = "supervision_digest_enabled", supervisionBatchMinutes = "supervision_batch_minutes"
             case supervisionTodoIntervalMinutes = "supervision_todo_interval_minutes", supervisionDedupWindowMinutes = "supervision_dedup_window_minutes"
             case parkWatchAutoApprove = "park_watch_auto_approve"
-            case recentTaskChats = "recent_task_chats", conversationOrder = "conversation_order"
+            case recentTaskChats = "recent_task_chats", conversationOrder = "conversation_order", leaderOrder = "leader_order"
             case meetingTranscriptionDefault = "meeting_transcription_default", meetingGlossary = "meeting_glossary"
             case meetingTranscriptionExtension = "meeting_transcription_extension"
             case defaultPermissionMode = "default_permission_mode"
             case nextSuggestions = "next_suggestions", kbTopics = "kb_topics"
             case startRequestedTasks = "start_requested_tasks", taskWorkspacePreference = "task_workspace_preference"
             case agentTasks = "agent_tasks", idleCloseHours = "idle_close_hours", archiveClosedDays = "archive_closed_days"
+            case waitUntil = "wait_until"
             case closeEndedTerminals = "close_ended_terminals"
             case herdrTerminalReclaim = "herdr_terminal_reclaim"
             case herdrTerminalGraceMinutes = "herdr_terminal_grace_minutes"
@@ -2367,6 +2380,8 @@ nonisolated struct APIClient: Sendable {
             case expectedAgentsHighlights = "expected_agents_highlights"
             case worktreeBuildCache = "worktree_build_cache"
             case expectedWorktreeBuildCache = "expected_worktree_build_cache"
+            case collaborationRoles = "collaboration_roles"
+            case expectedCollaborationRoles = "expected_collaboration_roles"
             case settingsV2 = "settings_v2"
             case interjectBackground = "interject_background"
             case visualAnswersDensity = "visual_answers_density"

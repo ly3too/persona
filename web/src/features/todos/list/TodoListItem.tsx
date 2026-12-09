@@ -40,7 +40,7 @@ import { TaskWaitInfo } from "../../../views/assistant/TaskWaitInfo";
 import { UltraMark } from "../../../views/chat/Ultracode";
 import { TodoAskLine } from "../../../views/TodoAsk";
 import { prLink } from "../../../views/TodoStageBar";
-import { formatRowRepoGate, formatRowRepoGateTitle, repoGatePRLook, repoGateTone, shouldShowRowRepoGate, type RepoGateTone } from "../repo-gate";
+import { formatRowRepoGate, formatRowRepoGateTitle, repoGatePRLook, repoGateTone, shouldShowRowRepoGate, type RepoGateTone } from "../../tasks/repo-gate";
 
 import { ReorganizeVisibilityContext } from "../dialogs/useTodoReorganize";
 import { mergeTrainBadgeText } from "../merge-train-labels";
@@ -389,7 +389,7 @@ export const TodoListItem = memo(function TodoListItem({
       muted: "text-ink-3",
     };
     const showSeenAction = effectiveSection === "just_done" && seenCanFile(todo) && !todo.view?.seen && Boolean(onSeen);
-    const showRestoreAction = section === "shelved" && Boolean(onRestore);
+    const showRestoreAction = section === "shelved" && todo.view?.section !== "someday" && Boolean(onRestore);
     const line2Budget = selectSlimLine2Badges(
       {
         goalBlocked: Boolean(goalSummary && goalSummary.blockedCount > 0),
@@ -936,7 +936,7 @@ export const TodoListItem = memo(function TodoListItem({
         )}
 
         {/* Shelved: one tap brings it back (#3156); nothing is deleted */}
-        {section === "shelved" && onRestore && (
+        {section === "shelved" && todo.view?.section !== "someday" && onRestore && (
           <div className="relative z-10 mt-1.5" onClick={(e) => e.stopPropagation()}>
             <Button tone="secondary" icon="undo" onClick={() => onRestore(todo.id)} className="h-7 text-label whitespace-nowrap">
               {t("todos.restore")}
