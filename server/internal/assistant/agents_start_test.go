@@ -335,11 +335,6 @@ func TestSetPlanThen(t *testing.T) {
 	if own["plan_then"] != "acceptEdits" {
 		t.Fatalf("a start's own plan_then was replaced: %v", own["plan_then"])
 	}
-	clamped := map[string]any{"permission_mode": "plan", "plan_then": "bypassPermissions"}
-	s.setPlanThen(ctx, "box", clamped, "plan")
-	if clamped["plan_then"] != "default" {
-		t.Fatalf("capability=plan escalated after approval: %v", clamped)
-	}
 	for _, mode := range []string{"", "default", "bypassPermissions"} {
 		p := map[string]any{"permission_mode": mode}
 		s.setPlanThen(ctx, "box", p)

@@ -105,8 +105,11 @@ func (v *invalidPartVisitor) VisitInvalid(c fail.Code, p fail.Part) {
 		v.code, v.part = c.Wire(), p.Wire()
 	}
 }
-func (v *invalidPartVisitor) VisitRefused(fail.Code)  {}
-func (v *invalidPartVisitor) VisitMissing(fail.Code)  {}
+
+func (v *invalidPartVisitor) VisitRefused(fail.Code) {}
+
+func (v *invalidPartVisitor) VisitMissing(fail.Code) {}
+
 func (v *invalidPartVisitor) VisitConflict(fail.Code) {}
 
 func clipFailureInput(s string) string {

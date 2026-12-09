@@ -73,6 +73,31 @@ func TestTrustedSessionCeiling(t *testing.T) {
 	}
 }
 
+func TestPlanThenAndRequiredCeiling(t *testing.T) {
+	for _, tc := range []struct{ capability, then, want string }{
+		{"plan", "bypassPermissions", "default"},
+		{"workspace", "acceptEdits", "acceptEdits"},
+		{"readonly", "plan", ""},
+		{"full", "default", "default"},
+	} {
+		if got := PlanThenAfterApproval(tc.capability, tc.then); got != tc.want {
+			t.Fatalf("PlanThenAfterApproval(%q,%q) = %q, want %q", tc.capability, tc.then, got, tc.want)
+		}
+	}
+	if got := RequiredTaskCeiling(false, "default", "plan", false); got != "workspace" {
+		t.Fatalf("capability=plan task need = %q", got)
+	}
+	if got := RequiredTaskCeiling(true, "plan", "", false); got != "readonly" {
+		t.Fatalf("legacy readonly task need = %q", got)
+	}
+	if got := RequiredTaskCeiling(false, "bypassPermissions", "workspace", false); got != "full" {
+		t.Fatalf("bypass task need = %q", got)
+	}
+	if PlanCeilingRank("workspace") != 1 || PlanCeilingRank("full") != 2 || PlanCeilingRank("readonly") != 0 {
+		t.Fatal("plan ceiling rank mapping is wrong")
+	}
+}
+
 func TestPlanEchoAndRuntimeSupport(t *testing.T) {
 	if got := Echo("workspace", "plan"); got != " [capability=plan, permission_mode=plan]" {
 		t.Fatalf("plan echo = %q", got)

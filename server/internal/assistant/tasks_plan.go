@@ -475,7 +475,7 @@ func (s *Service) taskPlanFrom(ctx context.Context, machine, sessionID string, a
 					if t.Permission == "" {
 						t.Permission = configuredMode
 					}
-				case fit.AllowAllOver(t.Permission) && s.planCallerCapabilityCeiling(ctx, machine, sessionID) >= planCapFull:
+				case fit.AllowAllOver(t.Permission) && s.planCallerCapabilityCeiling(ctx, machine, sessionID) >= dispatchcap.PlanCeilingRank("full"):
 					t.Permission = "bypassPermissions"
 				}
 			}
@@ -881,16 +881,19 @@ func (s *Service) pendingPlanForRelease(ctx context.Context, release *TaskPlan) 
 	}
 	return pending
 }
+
 func failedAutomaticRelease(plan *TaskPlan) bool {
 	return plan.State == planStarted && len(plan.Tasks) > 0 && !slices.ContainsFunc(plan.Tasks, func(t PlanTask) bool {
 		return !t.automaticStartFailed || t.TodoID != "" || t.Skipped || t.CoveredBy != nil
 	})
 }
+
 func canReusePendingCard(t PlanTask) bool {
 	return t.Brief != nil && t.Brief.Request != nil && t.Brief.Request.Conversation != "" && t.Brief.Request.MessageID != "" &&
 		t.TodoID == "" && t.ReuseTodo == "" && t.Continues == "" && t.Parent == "" && t.InboxItem == "" && t.Schedule == "" &&
 		t.OwnerStep == "" && t.RequestGate == "" && len(t.MemoryTopic) == 0 && (t.ConfirmOutbound == nil || !*t.ConfirmOutbound)
 }
+
 func samePendingWork(pending, release PlanTask) bool {
 	retry := pending.automaticStartFailed
 	if !canReusePendingCard(pending) ||
@@ -1007,6 +1010,7 @@ func applyPlanEdit(t *PlanTask, e PlanTask) {
 		t.AgyMode = models.CopyString(e.AgyMode)
 	}
 }
+
 func agyRestrictionLabel(origin string, guest bool) string {
 	if guest {
 		return "guest"
@@ -1016,6 +1020,7 @@ func agyRestrictionLabel(origin string, guest bool) string {
 	}
 	return "restricted"
 }
+
 func (s *Service) writePlanStartErr(w http.ResponseWriter, r *http.Request, err error) {
 	var multi *planOverlapConflictsError
 	if errors.As(err, &multi) && len(multi.conflicts) > 0 {
@@ -1118,8 +1123,7 @@ func (t *PlanTask) checkRole(byLeader bool) error {
 	return nil
 }
 
-// planPushOver: a plan card is decided anywhere (Start, Don't start, a withdrawal). Its push carried the plan's id as
-// its card (Notification.CardID), so the card is over everywhere at once (resolveCard).
+// planPushOver clears a decided plan's push card everywhere at once.
 func (s *Service) planPushOver(id string) { s.resolveCard(id) }
 
 // planSupervisorOrchestrates requires a supervision role and a ceiling that covers every task.
@@ -1173,12 +1177,6 @@ func (s *Service) hasPlanSupervisionRole(ctx context.Context, machine, sessionID
 	return false
 }
 
-const (
-	planCapReadonly  = 0
-	planCapWorkspace = 1
-	planCapFull      = 2
-)
-
 func (s *Service) callerCapabilityCeiling(ctx context.Context, machine, sessionID string) (string, string) {
 	if sessionID == "" {
 		return "full", "assistant_default"
@@ -1220,14 +1218,7 @@ func (s *Service) callerCapabilityCeiling(ctx context.Context, machine, sessionI
 
 func (s *Service) planCallerCapabilityCeiling(ctx context.Context, machine, sessionID string) int {
 	level, _ := s.callerCapabilityCeiling(ctx, machine, sessionID)
-	switch level {
-	case "full":
-		return planCapFull
-	case "workspace":
-		return planCapWorkspace
-	default:
-		return planCapReadonly
-	}
+	return dispatchcap.PlanCeilingRank(level)
 }
 
 func (s *Service) planCapabilityCovers(ctx context.Context, machine, sessionID string, tasks []PlanTask) bool {
@@ -1236,13 +1227,8 @@ func (s *Service) planCapabilityCovers(ctx context.Context, machine, sessionID s
 		if t.Skipped {
 			continue
 		}
-		need := planCapWorkspace
-		switch {
-		case dispatchcap.ReadonlyIntent(t.Readonly, t.Permission, t.Capability) && (t.CallerPermission == nil || *t.CallerPermission != "bypassPermissions"):
-			need = planCapReadonly
-		case t.Permission == "bypassPermissions":
-			need = planCapFull
-		}
+		need := dispatchcap.PlanCeilingRank(dispatchcap.RequiredTaskCeiling(
+			t.Readonly, t.Permission, t.Capability, t.CallerPermission != nil && *t.CallerPermission == "bypassPermissions"))
 		if need > ceiling {
 			return false
 		}

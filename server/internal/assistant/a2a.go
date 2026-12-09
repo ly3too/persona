@@ -16,6 +16,7 @@ import (
 	"github.com/nwverse/persona/server/internal/assistant/launch/launchadapt"
 	"github.com/nwverse/persona/server/internal/assistantwire"
 	"github.com/nwverse/persona/server/internal/db"
+	"github.com/nwverse/persona/server/internal/devicewire"
 	"github.com/nwverse/persona/server/internal/i18n"
 	"github.com/nwverse/persona/server/internal/proto"
 )
@@ -122,6 +123,7 @@ type a2aTask struct {
 }
 
 func (t a2aTask) target() a2aRef { return a2aRef{t.TargetMachine, t.TargetSession} }
+
 func (t a2aTask) source() a2aRef { return a2aRef{t.SourceMachine, t.SourceSession} }
 
 func (t a2aTask) participant(c a2aCaller) bool {
@@ -562,19 +564,34 @@ func (s *Service) a2aLaunchPermissionMode(ctx context.Context, caller a2aRef, re
 	if !ok || !slices.Contains(proto.PermissionModes, requested) {
 		return "", fmt.Errorf("%w: unsupported permission_mode %q", errA2AInvalid, requested)
 	}
-	required := "readonly"
-	switch {
-	case reqRank >= 4:
-		required = "full"
-	case reqRank >= 1:
-		required = "workspace"
+	if reqRank == 0 {
+		return "plan", nil
 	}
-	ceiling, source := s.callerCapabilityCeiling(ctx, caller.Machine, caller.Session)
-	if !dispatchcap.Covers(ceiling, required) {
+	// Fine-grained mode escalation keeps the live node-attestation rule (#9671).
+	proof := devicewire.SourcePermissionFrom(ctx)
+	if !proof.Valid() || proof.Session != caller.Session {
+		return "", fmt.Errorf("%w: cannot start a subagent with permission_mode %q because this session is currently in read-only (plan) mode or its current permission level could not be verified; a subagent cannot have higher permissions than its caller. Omit permission_mode or use \"plan\", or switch this session to full access (bypassPermissions) and retry to start a full-access subagent", errA2AInvalid, requested)
+	}
+	maxRank := -1
+	switch proof.Class {
+	case "prompting":
+		maxRank = 1
+	case "bypass":
+		maxRank = 4
+	}
+	if reqRank > maxRank {
+		if proof.Class == "prompting" {
+			return "", fmt.Errorf("%w: cannot start a subagent with permission_mode %q because this session currently runs with approval prompts (not full access); a subagent cannot have higher permissions than its caller. Use permission_mode \"default\" or \"plan\" (or omit permission_mode), or switch this session to full access (bypassPermissions) first to start a full-access subagent", errA2AInvalid, requested)
+		}
+		return "", fmt.Errorf("%w: cannot start a subagent with permission_mode %q because this session's current permission level does not permit it; a subagent cannot have higher permissions than its caller. Omit permission_mode or use \"plan\", or switch this session to full access (bypassPermissions) first", errA2AInvalid, requested)
+	}
+	required := "workspace"
+	if reqRank >= 4 {
+		required = "full"
+	}
+	if ceiling, source := s.callerCapabilityCeiling(ctx, caller.Machine, caller.Session); !dispatchcap.Covers(ceiling, required) {
 		why := launchadapt.CeilingSourceText(string(s.lang(ctx)), source).Text
-		return "", fmt.Errorf("%w: %s", errA2AInvalid, i18n.T(s.lang(ctx), "assistant-execution.refusal_mode_exceeds_ceiling", i18n.Args{
-			"requested": requested, "ceiling": ceiling, "source": why,
-		}))
+		return "", fmt.Errorf("%w: %s", errA2AInvalid, i18n.T(s.lang(ctx), "assistant-execution.refusal_mode_exceeds_ceiling", i18n.Args{"requested": requested, "ceiling": ceiling, "source": why}))
 	}
 	return requested, nil
 }

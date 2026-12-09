@@ -414,6 +414,7 @@ func TestA2ALaunchAndDispatchStartExecutable(t *testing.T) {
 		{
 			name:     "managed agy launcher uses ACP runtime",
 			launcher: "managed-agy",
+			mode:     "bypassPermissions",
 			setup: func(_ *testing.T, _ *Service, _ *a2aExecTestHub) context.Context {
 				return models.WithManagedSnapshot(t.Context(), []models.StoredLauncher{{Name: "managed-agy", Agent: "agy"}})
 			},
@@ -470,6 +471,7 @@ func TestA2ALaunchAndDispatchStartExecutable(t *testing.T) {
 			t.Run(mode+"/"+tc.name, func(t *testing.T) {
 				s, h, st := a2aExecFixture(t)
 				h.fakeModel(t)
+				setSettings(t, s, func(v *Settings) { v.Main = "caller-0001" })
 				on := true
 				h.hello.Agents.Dispatch.Enabled = &on
 				h.startReply = func(args map[string]any, row *proto.Session) *proto.StartInstead {

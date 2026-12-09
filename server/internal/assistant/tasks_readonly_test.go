@@ -904,6 +904,7 @@ func TestReadonlyAgyKeepsCodexSandboxAndWritableRegression(t *testing.T) {
 			})
 		}
 	})
+
 	t.Run("writable agy keeps configured permission without readonly constraint", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			f := newFakeHub()
@@ -945,6 +946,7 @@ func TestReadonlyAgyKeepsCodexSandboxAndWritableRegression(t *testing.T) {
 			}
 		})
 	})
+
 	t.Run("retryOn readonly task onto companion agy", func(t *testing.T) {
 		for _, tc := range []struct {
 			name      string

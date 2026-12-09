@@ -95,8 +95,8 @@ func TestA2ALaunchRefusesAReadOnlyStartNoPaneHolds(t *testing.T) {
 		id := "m-" + launcher
 		res := startedCall(ctx, s, parent, "a2a_send",
 			`{"machine_id":"box","cwd":"/code/app","launcher":"`+launcher+`","message_id":"`+id+`","text":"Review the change."}`)
-		if text := resultText(res); !res.IsError || !strings.HasPrefix(text, launcher+" on box starts ") ||
-			!strings.Contains(text, "no read-only mode") || !strings.HasSuffix(text, "launchers: claude") {
+		if text := resultText(res); !res.IsError || !strings.HasPrefix(text, launcher+" on box ") ||
+			!strings.Contains(text, "cannot enforce a read-only dispatch") || !strings.Contains(text, "claude") {
 			t.Fatalf("read-only %s launch: %s", launcher, text)
 		}
 		if row, err := st.A2ARequest(ctx, parent.Owner, id); err != nil || row != nil {
@@ -138,6 +138,7 @@ func TestA2ALaunchSaysWhyItDidNotStart(t *testing.T) {
 			t.Fatalf("failed status = %q; task %+v", got, task)
 		}
 	})
+
 	t.Run("read-only agy is refused closed before the companion", func(t *testing.T) {
 		s, h, st, parent := startedHostFixture(t, companionLaunchers())
 		h.mu.Lock()
@@ -145,8 +146,8 @@ func TestA2ALaunchSaysWhyItDidNotStart(t *testing.T) {
 		h.mu.Unlock()
 		raw := launch("m-away")
 		res := startedCall(t.Context(), s, parent, "a2a_send", raw)
-		if text := resultText(res); !res.IsError || !strings.Contains(text, "no read-only mode") ||
-			!strings.HasSuffix(text, "launchers: claude") {
+		if text := resultText(res); !res.IsError || !strings.Contains(text, "cannot enforce a read-only dispatch") ||
+			!strings.Contains(text, "claude") {
 			t.Fatalf("read-only agy launch: %s", text)
 		}
 		if row, err := st.A2ARequest(t.Context(), parent.Owner, "m-away"); err != nil || row != nil {
@@ -156,6 +157,7 @@ func TestA2ALaunchSaysWhyItDidNotStart(t *testing.T) {
 			t.Fatalf("a G19-refused read-only start named a host: %q", hosts)
 		}
 	})
+
 	t.Run("companion went away, writable", func(t *testing.T) {
 		s, h, st, parent := startedHostFixture(t, companionLaunchers())
 		h.mu.Lock()
@@ -168,6 +170,7 @@ func TestA2ALaunchSaysWhyItDidNotStart(t *testing.T) {
 			t.Fatalf("writable launch = %+v; hosts %q", task, hosts)
 		}
 	})
+
 	t.Run("the launcher stopped", func(t *testing.T) {
 		s, h, st, parent := startedHostFixture(t, companionLaunchers())
 		h.setFailStart(rpc.ErrClosed) // the answer is lost: the start is in doubt
@@ -186,6 +189,7 @@ func TestA2ALaunchSaysWhyItDidNotStart(t *testing.T) {
 			t.Fatalf("failed status = %q; task %+v", got, task)
 		}
 	})
+
 	t.Run("unknown", func(t *testing.T) {
 		s, h, st, parent := startedHostFixture(t, companionLaunchers())
 		h.setFailStart(rpc.ErrClosed)
@@ -321,6 +325,7 @@ func TestDispatchStartTakesTheAgentStartHost(t *testing.T) {
 			t.Fatalf("G19 refusals must not start anything beyond the safe claude reroute: %v", starts)
 		}
 	})
+
 	t.Run("read-only without the A2A store", func(t *testing.T) {
 		s, f, _ := newDispatchService(t, true)
 		f.hello.Locale = string(i18n.En)

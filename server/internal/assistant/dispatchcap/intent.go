@@ -103,6 +103,43 @@ func TrustedSessionCeiling(trusted bool, mode string) (level, source string) {
 	}
 }
 
+// PlanCeilingRank maps the canonical levels to task-plan coverage numbers (readonly 0, workspace 1, full 2).
+func PlanCeilingRank(level string) int {
+	switch strings.ToLower(strings.TrimSpace(level)) {
+	case "full":
+		return 2
+	case "workspace":
+		return 1
+	default:
+		return 0
+	}
+}
+
+// PlanThenAfterApproval selects the concrete node mode a plan start continues in. Workspace capability=plan is
+// clamped by WorkspacePlanThen; a legacy readonly plan whose configured follow-up is "plan" leaves the value unset.
+func PlanThenAfterApproval(capability, then string) string {
+	if IsPlanCapability(capability) || strings.TrimSpace(capability) == "workspace" {
+		return WorkspacePlanThen(then)
+	}
+	if strings.TrimSpace(then) == "plan" {
+		return ""
+	}
+	return strings.TrimSpace(then)
+}
+
+// RequiredTaskCeiling is the authority a planned task needs. callerBypassPermission records the legacy exception in
+// which a readonly task explicitly names bypassPermissions; ordinary writable work needs workspace and a bypass task
+// needs full.
+func RequiredTaskCeiling(readonly bool, permission, capability string, callerBypassPermission bool) string {
+	if ReadonlyIntent(readonly, permission, capability) && !callerBypassPermission {
+		return "readonly"
+	}
+	if strings.TrimSpace(permission) == "bypassPermissions" {
+		return "full"
+	}
+	return "workspace"
+}
+
 // DisplayCapability renders the capability a receipt should name. A workspace launch that starts in plan mode is the
 // explicit plan posture to the caller, even though its canonical authority remains workspace. A readonly launch keeps
 // "readonly" (and usually also reports permission_mode=plan).

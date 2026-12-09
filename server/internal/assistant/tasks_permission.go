@@ -75,17 +75,11 @@ func (s *Service) setPlanThen(ctx context.Context, machine string, params map[st
 	if len(capability) > 0 {
 		cap = capability[0]
 	}
-	workspacePlan := cap == "workspace" || dispatchcap.IsPlanCapability(cap)
-	then, named := params["plan_then"].(string)
-	if named && then != "" && !workspacePlan {
-		return
-	}
+	then, _ := params["plan_then"].(string)
 	if then == "" {
 		then = s.taskPermission(ctx, machine, nil)
 	}
-	if workspacePlan {
-		params["plan_then"] = dispatchcap.WorkspacePlanThen(then)
-	} else if then != "plan" {
+	if then = dispatchcap.PlanThenAfterApproval(cap, then); then != "" {
 		params["plan_then"] = then
 	}
 }

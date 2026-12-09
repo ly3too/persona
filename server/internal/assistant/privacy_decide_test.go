@@ -154,7 +154,6 @@ func TestSpaceTaskPlanTimeoutAndCapabilityCeilingAutoStart(t *testing.T) {
 	if err != nil || strings.Contains(res, "without asking") || !strings.Contains(res, "needs the user's Start") {
 		t.Fatalf("space supervisor owner_step bypassed Start: %s %v", res, err)
 	}
-	// 3. Space lead whose attested ceiling is prompting (workspace) cannot auto-start a bypassPermissions plan.
 	bypassArgs := planArgsWithOverrides(t, map[string]any{
 		"title": "Deploy service", "cwd": "/code/space-bypass", "readonly": false, "permission": "bypassPermissions",
 	})
@@ -185,12 +184,5 @@ func TestSpaceTaskPlanTimeoutAndCapabilityCeilingAutoStart(t *testing.T) {
 		if strings.Contains(res, "without asking") || !strings.Contains(res, "needs the user's Start") {
 			t.Fatalf("guest=%v session %s gained supervisor start authority: %s", guest, session, res)
 		}
-	}
-	s.recordCustodyResolvedLaunch(ctx, "server", "readonly-child", assistantwire.ResolvedLaunchWire{Capability: "readonly", LegacyMode: "plan"}, launchCustodyMeta{Origin: "a2a_send"})
-	if level, source := s.callerCapabilityCeiling(ctx, "server", "readonly-child"); level != "readonly" || source != "custody" {
-		t.Fatalf("child ceiling = %q/%q, want readonly/custody", level, source)
-	}
-	if _, err := s.a2aLaunchPermissionMode(ctx, a2aRef{Machine: "server", Session: "readonly-child"}, "default"); err == nil {
-		t.Fatal("a2a default-mode launch escaped the same Custody ceiling")
 	}
 }

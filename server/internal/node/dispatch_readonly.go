@@ -3,8 +3,8 @@ package node
 import (
 	"context"
 
-	"github.com/nwverse/persona/server/internal/assistant/readonlycmd"
 	"github.com/nwverse/persona/server/internal/i18n"
+	"github.com/nwverse/persona/server/internal/readonlycmd"
 )
 
 // dispatchReadonlyDecision enforces the hub-resolved readonly capability before a tool executes. The legacy
