@@ -285,14 +285,7 @@ func TestInboxReplyPolicyCheckedMirrorHonorsExpectedMailTarget(t *testing.T) {
 				c.ReplyPolicy = replyPolicyTestConfig()
 				c.ReplyPolicy.Sources = []string{"mail"}
 			})
-			{
-				replyPolicyTestSetCategory(it, "ordinary_coordination")
-				replyPolicyTestSetRoute(it, "owner_draft")
-			}
-			{
-				replyPolicyTestSetContentVersion(it, replyPolicyContentVersion(it))
-				replyPolicyTestSetPolicyRevision(it, "test-v1")
-			}
+			replyPolicyTestClassify(it, "ordinary_coordination", "owner_draft", "test-v1")
 			const text = "Same synthetic reply on a replacement card"
 			if _, err := suggestOrdinaryReplyForFixture(t, h, `{"kind":"reply","text":"`+text+`"}`); err != nil {
 				t.Fatal(err)
@@ -348,14 +341,7 @@ func TestInboxReplyPolicyLegacyDirectCannotRepeatUncertainAttempt(t *testing.T) 
 			h.in.conns[0] = c
 			h.in.mu.Unlock()
 			h.setConfig(func(cfg *assistantwire.InboxConfig) { cfg.ReplyPolicy = replyPolicyTestConfig() })
-			{
-				replyPolicyTestSetCategory(it, "ordinary_coordination")
-				replyPolicyTestSetRoute(it, "owner_draft")
-			}
-			{
-				replyPolicyTestSetContentVersion(it, replyPolicyContentVersion(it))
-				replyPolicyTestSetPolicyRevision(it, "test-v1")
-			}
+			replyPolicyTestClassify(it, "ordinary_coordination", "owner_draft", "test-v1")
 			if _, err := suggestOrdinaryReplyForFixture(t, h, `{"kind":"reply","text":"Uncertain synthetic legacy reply"}`); err != nil {
 				t.Fatal(err)
 			}
@@ -392,14 +378,7 @@ func TestInboxReplyPolicyInstructionSurvivesReportedStep(t *testing.T) {
 	h, lark, it := handledHub(t)
 	h.setConfig(func(c *assistantwire.InboxConfig) { c.ReplyPolicy = replyPolicyTestConfig() })
 	it.Context = "Synthetic original conversation before an intervening reported step"
-	{
-		replyPolicyTestSetCategory(it, "ordinary_coordination")
-		replyPolicyTestSetRoute(it, "owner_draft")
-	}
-	{
-		replyPolicyTestSetContentVersion(it, replyPolicyContentVersion(it))
-		replyPolicyTestSetPolicyRevision(it, "test-v1")
-	}
+	replyPolicyTestClassify(it, "ordinary_coordination", "owner_draft", "test-v1")
 	if _, err := suggestOrdinaryReplyForFixture(t, h, `{"kind":"reply","text":"Original ordinary draft"}`); err != nil {
 		t.Fatal(err)
 	}
@@ -445,14 +424,7 @@ func TestInboxReplyPolicyWorkbenchVersionedMirrorSend(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			h, lark, it := handledHub(t)
 			h.setConfig(func(c *assistantwire.InboxConfig) { c.ReplyPolicy = replyPolicyTestConfig() })
-			{
-				replyPolicyTestSetCategory(it, "ordinary_coordination")
-				replyPolicyTestSetRoute(it, "owner_draft")
-			}
-			{
-				replyPolicyTestSetContentVersion(it, replyPolicyContentVersion(it))
-				replyPolicyTestSetPolicyRevision(it, "test-v1")
-			}
+			replyPolicyTestClassify(it, "ordinary_coordination", "owner_draft", "test-v1")
 			if _, err := suggestOrdinaryReplyForFixture(t, h, `{"kind":"reply","text":"Versioned synthetic Workbench mirror"}`); err != nil {
 				t.Fatal(err)
 			}
@@ -478,14 +450,7 @@ func TestInboxReplyPolicyWorkbenchVersionedMirrorSend(t *testing.T) {
 func TestInboxReplyPolicyFollowMergedTruncationInvalidatesDraft(t *testing.T) {
 	h, lark, it := handledHub(t)
 	h.setConfig(func(c *assistantwire.InboxConfig) { c.ReplyPolicy = replyPolicyTestConfig() })
-	{
-		replyPolicyTestSetCategory(it, "ordinary_coordination")
-		replyPolicyTestSetRoute(it, "owner_draft")
-	}
-	{
-		replyPolicyTestSetContentVersion(it, replyPolicyContentVersion(it))
-		replyPolicyTestSetPolicyRevision(it, "test-v1")
-	}
+	replyPolicyTestClassify(it, "ordinary_coordination", "owner_draft", "test-v1")
 	if _, err := suggestOrdinaryReplyForFixture(t, h, `{"kind":"reply","text":"Draft before a truncated merged-member update"}`); err != nil {
 		t.Fatal(err)
 	}

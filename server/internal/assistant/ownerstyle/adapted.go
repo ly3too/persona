@@ -52,10 +52,11 @@ func (c *Component) adapted(text string, card proto.ToneCardRef, now time.Time) 
 			oldest, oldestAt = k, v.at
 		}
 	}
-	if len(a.byID) >= adaptedMost {
+	key := adaptedSum(text)
+	if _, again := a.byID[key]; !again && len(a.byID) >= adaptedMost { // the same text again takes its own place
 		delete(a.byID, oldest)
 	}
-	a.byID[adaptedSum(text)] = adaptedCard{card: card.Kept(), at: now}
+	a.byID[key] = adaptedCard{card: card.Kept(), at: now}
 }
 
 // ToneCardFor is the tone card text was written with when it goes out as a recent tone adaptation wrote it (the

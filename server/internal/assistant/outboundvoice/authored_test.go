@@ -90,7 +90,7 @@ func TestStampSentAuthorshipAndInboxDraft(t *testing.T) {
 	if d.Authored != proto.SentAuthoredModelEdited || d.ToneCard != "warm-brief" || d.ToneCardVersion != 4 || d.MachineID != "mac-1" || d.SessionID != "s-1" {
 		t.Fatalf("an edited draft: %+v", d)
 	}
-	if d := InboxDraftSent(assistantwire.InboxDraftTaskCard, "Same.", "Same.", proto.ToneCardRef{}, nil); d.Authored != proto.SentAuthoredModel || d.Surface != assistantwire.InboxDraftTaskCard || d.ToneCard != "" || d.MachineID != "" {
+	if d := InboxDraftSent(assistantwire.InboxDraftTaskCard, "Same.", "Same.", proto.ToneCardRef{}, nil); d.Authored != proto.SentAuthoredModel || d.Surface != assistantwire.InboxDraftTaskCard || d.ToneCard != "" || d.ToneCardVersion != 0 || d.MachineID != "" {
 		t.Fatalf("a draft sent as it was: %+v", d)
 	}
 	if EditedDraft("Draft.", "Draft.\n") != "" || EditedDraft("Draft.", "Changed.") != "Draft." || EditedDraft("", "Typed.") != "" {
@@ -314,10 +314,10 @@ func TestDraftsCarryTheirToneCards(t *testing.T) {
 		}
 	}
 	// A message card's draft is the suggestion as the twin wrote it: its card while the text is the same, none after.
-	if d := ReplyDraft(true, " Thanks for the report, I will send the corrected invoice on Monday morning.", box, "Edited."); d.Card() != sug || d.Sent().ToneCard != sug.ID {
+	if d := ReplyDraft(true, " Thanks for the report, I will send the corrected invoice on Monday morning.", box, "Edited."); d.Card() != sug || d.Sent().ToneCard != sug.ID || d.Sent().ToneCardVersion != sug.Version {
 		t.Fatalf("a message card's: %+v", d.Sent())
 	}
-	if d := ReplyDraft(true, "Another draft altogether, from an older suggestion.", box, "Sent."); d.Card() != (proto.ToneCardRef{}) || d.Sent().ToneCard != "" {
+	if d := ReplyDraft(true, "Another draft altogether, from an older suggestion.", box, "Sent."); d.Card() != (proto.ToneCardRef{}) || d.Sent().ToneCard != "" || d.Sent().ToneCardVersion != 0 {
 		t.Fatalf("a message card's that is no longer the suggestion: %+v", d.Sent())
 	}
 	if ToneCardOf(assistantwire.ToneResolution{Card: &assistantwire.ToneCard{ID: "tc_00000000000000b1", Version: 4}, Block: "<tone-card>"}) != sug ||

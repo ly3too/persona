@@ -53,10 +53,10 @@ func TestMentionBlockPlaces(t *testing.T) {
 	c = sessionComponent(assistantwire.ToneBinding{Audience: assistantwire.ToneAudienceOwner, Card: "tc_00000000000000a1"},
 		assistantwire.ToneBinding{Surface: assistantwire.ToneSurfaceChannelReply, Channel: "lark", Card: "tc_00000000000000a4"},
 		assistantwire.ToneBinding{Conversation: "lark:oc_9", Card: "tc_00000000000000a1"})
-	if got, card := c.MentionBlock(ctx, true, "larkx", "group", "oc_1"); card.ID != "tc_00000000000000a4" || !strings.Contains(got, larkRules) {
+	if got, card := c.MentionBlock(ctx, true, "larkx", "group", "oc_1"); card != (proto.ToneCardRef{ID: "tc_00000000000000a4", Version: 1}) || !strings.Contains(got, larkRules) {
 		t.Errorf("larkx is not lark: %q", got)
 	}
-	if got, card := c.MentionBlock(ctx, true, "larkx", "group", "oc_9"); card.ID != "tc_00000000000000a1" || !strings.Contains(got, ownerRules) {
+	if got, card := c.MentionBlock(ctx, true, "larkx", "group", "oc_9"); card != (proto.ToneCardRef{ID: "tc_00000000000000a1", Version: 1}) || !strings.Contains(got, ownerRules) {
 		t.Errorf("the chat's own binding lost: %q", got)
 	}
 	// A chat id a binding cannot name leaves the conversation out; the place still resolves.

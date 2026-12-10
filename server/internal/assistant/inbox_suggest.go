@@ -618,7 +618,7 @@ func (s *Service) suggestFromWithLink(ctx context.Context, sessionID string, in 
 			owner := *from
 			g.Owner, g.ToneCard = &owner, s.tonecards().Spoken(owner.SessionID)
 		} else if it.Agent != nil {
-			g.Owner, g.ToneCard = &SessionRef{MachineID: it.Agent.MachineID, SessionID: it.Agent.SessionID}, it.Agent.ToneCard
+			g.Owner, g.ToneCard = &SessionRef{MachineID: it.Agent.MachineID, SessionID: it.Agent.SessionID}, s.tonecards().SpokenOr(it.Agent.SessionID, it.Agent.ToneCard)
 		}
 		g.SourceOf = suggestionReplyTarget(it)
 		g.ReplyInstruction = instructionID

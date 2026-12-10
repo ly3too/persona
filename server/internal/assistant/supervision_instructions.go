@@ -171,8 +171,7 @@ func (s *Service) putSupervisionInstructions(ctx context.Context, machine, id st
 // toneSessionBlock is conversation id's tone card block for its system layer and, when the owner reads it, for its live
 // context (context.go); carries is false while no card is stored, where the manager cannot tell and for a start that
 // never carries one (tonecards.Session). p is the send's (nil for the context): a start's origin and role, a public
-// mention's turn. placed: the caller puts what it gets into the prompt (p's slot, else the snapshot), which notes the
-// card the conversation writes with (tonecards.Spoken).
+// mention's turn. placed: the caller puts it into the prompt (p's slot, else the snapshot): noted as its card (tonecards.Spoken).
 func (s *Service) toneSessionBlock(ctx context.Context, machine, id string, p map[string]any, placed bool) (block, owner string, carries bool) {
 	tc := s.tonecards()
 	if tc.Revision(ctx) == 0 { // nothing ever saved: every send stays as it was (a later empty set clears with "")
@@ -196,10 +195,10 @@ func (s *Service) toneSessionBlock(ctx context.Context, machine, id string, p ma
 			Main(id == cfg.Main && machine == cfg.mainRouteMachine() || machine == cfg.MachineID && s.isLeader(ctx, id)).
 			Background(s.isBackgroundSession(ctx, id) || s.isBackgroundCallerOn(ctx, machine, id)).
 			Scheduled(origin == OriginTask && s.runsScheduledTask(ctx, id))
-		if place, known, busy := s.twinPlace(id, origin == OriginInbox); busy {
+		if place, first, known, busy := s.twinPlace(id, origin == OriginInbox); busy {
 			return "", "", false // the Inbox's book is held: leave the twin's card as it is
 		} else if known {
-			v = v.Item(place)
+			v = v.Item(place).First(first)
 		}
 	}
 	return tc.SessionBlock(ctx, v)

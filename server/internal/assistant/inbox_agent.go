@@ -132,8 +132,7 @@ type InboxAgent struct {
 	// SpawnedTodoIDs records tracked to-dos created by agent_start from this item's processing conversation
 	// so exclusive prep to-dos can be settled once the owner replies or archives the item; persisted, not listed.
 	SpawnedTodoIDs []string `json:"spawned_todo_ids,omitempty"`
-	// ProcessingTurn identifies the latest prompt issued to this processing conversation; ToneCard is the tone card its
-	// first message carried (#28985), which a reply it suggests is written with.
+	// ProcessingTurn identifies the latest prompt issued to this processing conversation; ToneCard, its first message's card (#28985).
 	ProcessingTurn string            `json:"processing_turn,omitempty"`
 	ToneCard       proto.ToneCardRef `json:"tone_card,omitzero"`
 	// DeferredAt is when this item's oldest held programmatic wake joined the eligibility queue. WakeSlot reserves
@@ -987,17 +986,17 @@ func (b *inboxBook) inboxAgentForIn(it *InboxItem, owner string, linked *prompts
 	return a
 }
 
-// twinPlace is the tone-card place the AI twin in conversation sessionID writes at (its item's target) when twin; busy
-// while the book is held (TryLock: a send made under b.mu must not wait for it), known false for an unknown item.
-func (s *Service) twinPlace(sessionID string, twin bool) (p assistantwire.TonePlace, known, busy bool) {
+// twinPlace is the tone-card place the AI twin in conversation sessionID writes at (its item's target) when twin, with its
+// first message's card; busy while the book is held (TryLock: a send made under b.mu must not wait), known false for an unknown item.
+func (s *Service) twinPlace(sessionID string, twin bool) (p assistantwire.TonePlace, first proto.ToneCardRef, known, busy bool) {
 	if !twin || !s.inbox.mu.TryLock() {
-		return p, false, twin
+		return p, first, false, twin
 	}
 	defer s.inbox.mu.Unlock()
 	if it := s.inbox.itemOfAgent(sessionID); it != nil {
-		return ownerstyle.TonePlace(s.inbox.ownerStyleTargetLocked(it)), true, false
+		return ownerstyle.TonePlace(s.inbox.ownerStyleTargetLocked(it)), it.Agent.ToneCard, true, false
 	}
-	return p, false, false
+	return p, first, false, false
 }
 
 // itemOfAgent is the item whose agent runs in conversation sessionID. Under b.mu.

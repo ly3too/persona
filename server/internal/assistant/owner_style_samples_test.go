@@ -515,7 +515,7 @@ func TestDraftReplyInjectsAndOmitsOwnerStyleSamples(t *testing.T) {
 		!strings.Contains(coldCall.System, outwardSentinel) || strings.Contains(withCall.System, "TONE-SENTINEL") {
 		t.Fatalf("cold conversation should omit owner-style-samples and carry the card:\nsys=%s\nuser=%s", coldCall.System, coldCall.User)
 	}
-	if replyModelDrafts(itWithSamples)[0].Card().ID != "" || replyModelDrafts(itCold)[0].Card().ID != "tc_00000000000000b2" {
+	if replyModelDrafts(itWithSamples)[0].Card() != (proto.ToneCardRef{}) || replyModelDrafts(itCold)[0].Card() != (proto.ToneCardRef{ID: "tc_00000000000000b2", Version: 1}) {
 		t.Fatalf("the handed drafts' cards: %+v %+v", itWithSamples.HandedCards, itCold.HandedCards)
 	}
 }
@@ -554,7 +554,7 @@ func TestInboxAgentInjectsAndOmitsOwnerStyleSamples(t *testing.T) {
 	h.Service.inbox.items[it.ID] = it
 	h.Service.inbox.mu.Unlock()
 	h.Service.startInboxAgents(ctx, InboxAgentConfig{Enabled: true, Concurrency: 4})
-	if it.Agent.SessionID == "" || it.Agent.ToneCard.ID != "tc_00000000000000b2" || h.Service.tonecards().Spoken(it.Agent.SessionID) != it.Agent.ToneCard {
+	if it.Agent.SessionID == "" || it.Agent.ToneCard != (proto.ToneCardRef{ID: "tc_00000000000000b2", Version: 1}) || h.Service.tonecards().Spoken(it.Agent.SessionID) != it.Agent.ToneCard {
 		t.Fatalf("inbox agent did not start with its card: %+v", it.Agent)
 	}
 	promptWith := h.f.lastSend(t)["text"].(string)
@@ -583,7 +583,7 @@ func TestInboxAgentInjectsAndOmitsOwnerStyleSamples(t *testing.T) {
 	h.Service.inbox.items[itSourceOnly.ID] = itSourceOnly
 	h.Service.inbox.mu.Unlock()
 	h.Service.startInboxAgents(ctx, InboxAgentConfig{Enabled: true, Concurrency: 4, ReadProfile: "source_only", ConnectorTools: []string{"lark_messages"}})
-	if itSourceOnly.Agent.SessionID == "" || itSourceOnly.Agent.ToneCard.ID != "" { // no knowledge read, no card
+	if itSourceOnly.Agent.SessionID == "" || itSourceOnly.Agent.ToneCard != (proto.ToneCardRef{}) { // no knowledge read, no card
 		t.Fatalf("source_only agent did not start, or with a card: %+v", itSourceOnly.Agent)
 	}
 	promptSourceOnly := h.f.lastSend(t)["text"].(string)

@@ -216,10 +216,10 @@ func TestMentionChannelAnswersAreKeptInTheLedger(t *testing.T) {
 		*(out.(*channel.SendResult)) = channel.SendResult{MessageID: "om_" + strings.TrimPrefix(p.Ref, "r")}
 		return nil
 	}
+	card := proto.ToneCardRef{ID: "tc_00000000000000d1", Version: 2}
 	send := func(id, ref, kind string) { // as the assistant sends it (channels.send), with the card the answer was written with
 		t.Helper()
-		params, _ := json.Marshal(map[string]any{"channel": id, "ref": ref, "text": "Answered: " + ref, "kind": kind, "reply_to": "om_ask",
-			"tone_card": proto.ToneCardRef{ID: "tc_00000000000000d1", Version: 2}})
+		params, _ := json.Marshal(map[string]any{"channel": id, "ref": ref, "text": "Answered: " + ref, "kind": kind, "reply_to": "om_ask", "tone_card": card})
 		_, _ = h.channelsCall(context.Background(), assistantwire.ChannelsSend, params)
 	}
 	send("example-agent", "r1", channel.OutAnswer)
@@ -245,6 +245,11 @@ func TestMentionChannelAnswersAreKeptInTheLedger(t *testing.T) {
 	}
 	if o := objectOf(t, row.Origin); o["extension"] != "example-mention" {
 		t.Errorf("origin %s", row.Origin)
+	}
+	fail, card = nil, proto.ToneCardRef{} // a mention whose message carried no card: none, version 0
+	send("example-agent", "r5", channel.OutAnswer)
+	if rows := st.all(); len(rows) != 2 || rows[1].MessageRef != "om_5" || rows[1].ToneCard != "" || rows[1].ToneCardVersion != 0 {
+		t.Fatalf("no card: rows %+v", rows)
 	}
 }
 

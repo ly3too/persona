@@ -199,6 +199,9 @@ func (d ModelDraft) Text() string { return d.text }
 // Card is the tone card the draft was written with; none for no card.
 func (d ModelDraft) Card() proto.ToneCardRef { return d.card }
 
+// TextCard is the draft's Text and Card together.
+func (d ModelDraft) TextCard() (string, proto.ToneCardRef) { return d.text, d.card }
+
 // ReplyBoxDrafts are the model's texts an Inbox item's reply box was handed, latest last: its reply suggestion
 // (suggestion, by author, written with card; "" for none), which old clients show as agent.draft too, then the drafts
 // POST /draft handed the composer (handed, HandDraft, with their cards, HandDraftWith).

@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"os"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -18,7 +17,6 @@ import (
 	"github.com/nwverse/persona/server/internal/assistant/supervisionrole"
 	"github.com/nwverse/persona/server/internal/assistantwire"
 	"github.com/nwverse/persona/server/internal/db"
-	"github.com/nwverse/persona/server/internal/nodeproto"
 	"github.com/nwverse/persona/server/internal/prompts"
 	"github.com/nwverse/persona/server/internal/proto"
 )
@@ -551,31 +549,6 @@ func TestLeaderStuckTargetHasItsPolicy(t *testing.T) {
 	}
 }
 
-// styleFleet has s's nodes take style_instructions, machine's node list the assistant conversations in its directory,
-// and the sentinel cards stored.
-func styleFleet(s *Service, machine string, list ...proto.Session) *fleetDevs {
-	fd := newFleetDevs()
-	fd.add(machine, machine)
-	s.devs = &styleNodes{fleetDevs: fd}
-	m, _ := s.fleetMachine(machine)
-	for i := range list {
-		list[i].Cwd, list[i].Assistant = m.assistantCwd(), true
-	}
-	fd.setSessions(machine, list)
-	storeToneSentinels(s)
-	return fd
-}
-
-// styleNodes are nodes that take style_instructions unless old.
-type styleNodes struct {
-	*fleetDevs
-	old atomic.Bool
-}
-
-func (d *styleNodes) NodeAnnounced(_, capability string) bool {
-	return !d.old.Load() && capability == nodeproto.AssistantStyleInstructions
-}
-
 // A tone card rides style_instructions only into conversations whose words the owner reads or that write as the owner;
 // supervision, guests and the other assistant conversations get "" (clearing a card kept from before, as for a demoted
 // direction chat), Agents and unknown conversations never get the key, and nothing else in a send, the supervision
@@ -649,7 +622,8 @@ func TestStyleInstructionsNeverInjected(t *testing.T) {
 		case want == "outward" && (!strings.Contains(style, outwardSentinel) || strings.Contains(style, ownerSentinel)):
 			t.Errorf("%s: outward conversation got %q (listed: %v)", id, style, listed(id))
 		}
-		if card := s.tonecards().Spoken(id); (card.ID == "tc_00000000000000b1") != (want == "owner") || (card.ID == "tc_00000000000000b2") != (want == "outward") {
+		if card := s.tonecards().Spoken(id); (card == proto.ToneCardRef{ID: "tc_00000000000000b1", Version: 1}) != (want == "owner") ||
+			(card == proto.ToneCardRef{ID: "tc_00000000000000b2", Version: 1}) != (want == "outward") || (want != "owner" && want != "outward" && card != proto.ToneCardRef{}) {
 			t.Errorf("%s: the card it writes with (#28985) is %+v", id, card) // the slot's card: what a send it writes records
 		}
 		if got["supervision_instructions"] != before[id] {
@@ -667,7 +641,7 @@ func TestStyleInstructionsNeverInjected(t *testing.T) {
 		t.Fatalf("a demoted direction chat kept its card: %q (%v)", style, ok)
 	}
 	s.tonecards().Spoke("conv1", proto.ToneCardRef{}) // the live snapshot alone notes the card it writes with too
-	if text := s.Context(ctx, ContextParams{MachineID: "server", SessionID: "conv1"}).Text; !strings.Contains(text, ownerSentinel) || s.tonecards().Spoken("conv1").ID != "tc_00000000000000b1" {
+	if text := s.Context(ctx, ContextParams{MachineID: "server", SessionID: "conv1"}).Text; !strings.Contains(text, ownerSentinel) || s.tonecards().Spoken("conv1") != (proto.ToneCardRef{ID: "tc_00000000000000b1", Version: 1}) {
 		t.Fatal("the main chat's live context lacks its card (H4 bridge)")
 	}
 	for _, id := range []string{"background", "twin"} {

@@ -22,6 +22,7 @@ type Session struct {
 	slot, snapshot                                    bool // where the caller puts the block (note)
 	origin, ref, ext                                  string
 	item                                              assistantwire.TonePlace
+	first                                             proto.ToneCardRef // the AI twin's first message's card
 }
 
 // NewSession is conversation id ("" while it starts, or a warm spare) with every fact unknown.
@@ -55,6 +56,10 @@ func (s Session) Snapshot(v bool) Session { s.snapshot = v; return s }
 
 // Item is the place the AI twin's Inbox item speaks at (ownerstyle.TonePlace of its target), for an inbox conversation.
 func (s Session) Item(p assistantwire.TonePlace) Session { s.item = p; return s }
+
+// First is the card the AI twin's first message carried (InboxAgent.ToneCard; none: none), the one it writes with while
+// no override rides its slot.
+func (s Session) First(card proto.ToneCardRef) Session { s.first = card; return s }
 
 // Origin is who opened it (proto.Session.Origin), of what (its reference) and the extension whose token opened it.
 func (s Session) Origin(origin, ref, ext string) Session {
@@ -119,17 +124,18 @@ func (c *Component) SessionBlock(ctx context.Context, s Session) (block, owner s
 		return "", "", false
 	}
 	if !ok {
-		c.note(s, proto.ToneCardRef{}, true)
+		c.note(ctx, s, proto.ToneCardRef{}, true)
 		return "", "", s.id != ""
 	}
 	res := c.Resolve(ctx, place)
 	if s.origin == "inbox" && res.Level != assistantwire.ToneLevelConversation && res.Level != assistantwire.ToneLevelContact {
 		// The AI twin's owner samples and knowledge profile come before a card that is not the owner's override of this
 		// conversation or person (ownerstyle's chain, in its first message): only that override rides the system layer.
-		// The card its first message carried stays the one it writes with (Spoke at its start).
+		// The card its first message carried is the one it writes with, again once an override is cleared (First).
+		c.note(ctx, s, s.first, false)
 		return "", "", true
 	}
-	c.note(s, outboundvoice.ToneCardOf(res), res.Speaker == assistantwire.ToneSpeakerPersonaToOwner)
+	c.note(ctx, s, outboundvoice.ToneCardOf(res), res.Speaker == assistantwire.ToneSpeakerPersonaToOwner)
 	if res.Speaker != assistantwire.ToneSpeakerPersonaToOwner {
 		return res.Block, "", true
 	}

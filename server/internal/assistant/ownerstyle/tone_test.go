@@ -376,4 +376,8 @@ func TestAdaptedCardsAreBounded(t *testing.T) {
 	if c.ToneCardFor("text 0", draft) != draft || c.ToneCardFor("text 1", draft) != fakeToneCard || len(c.adaptedCards.byID) != adaptedMost {
 		t.Fatalf("bound: %d kept", len(c.adaptedCards.byID))
 	}
+	c.adapted("text 7", draft, now.Add(time.Second)) // an adaptation of a text it remembers replaces it, the oldest stays
+	if c.ToneCardFor("text 1", draft) != fakeToneCard || c.ToneCardFor("text 7", fakeToneCard) != draft || len(c.adaptedCards.byID) != adaptedMost {
+		t.Fatalf("again: %d kept", len(c.adaptedCards.byID))
+	}
 }
