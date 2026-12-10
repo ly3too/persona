@@ -83,7 +83,7 @@ func TestOwnerCachedScanExpiresWithoutAnotherCall(t *testing.T) {
 
 func TestOwnerCacheEvictsTheOldestPastItsTotalBytes(t *testing.T) {
 	r := memoryTestReader()
-	base := ownerT0
+	base := time.Now() // inside the TTL: this test is about byte order, not age expiry
 	keys := []ownerScanKey{
 		{from: base, until: base.Add(time.Hour)},
 		{from: base.Add(time.Hour), until: base.Add(2 * time.Hour)},
