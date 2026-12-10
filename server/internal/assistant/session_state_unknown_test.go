@@ -461,12 +461,8 @@ func TestTaskPlanContinuesAndManualRetryRefuseWhenAgentStateUnknown(t *testing.T
 			t.Fatal("expected reconciled=false when machine list is unlisted")
 		}
 		var refused retryRefused
-		if !errors.As(err, &refused) || !errors.Is(err, errAgentStateUnknown) {
-			t.Fatalf("expected retryRefused wrapping errAgentStateUnknown, got: %T (%v)", err, err)
-		}
-		// The person who tapped Retry reads it: no tasks-tool field name in front.
-		if strings.Contains(err.Error(), "continues") {
-			t.Fatalf("a manual Retry's refusal names the tasks tool's field: %v", err)
+		if !errors.As(err, &refused) || !errors.Is(err, errAgentStateUnknown) || strings.Contains(err.Error(), "continues") {
+			t.Fatalf("expected retryRefused wrapping errAgentStateUnknown, worded without the tasks tool's field: %T (%v)", err, err)
 		}
 	})
 

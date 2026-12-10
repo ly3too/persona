@@ -1185,7 +1185,7 @@ func (s *Service) stopContinuedTaskAgents(ctx context.Context, todo Todo) ([]Tod
 		}
 		liveRow, isStopped, listed, listErr := s.todoAgentStopPresenceRow(ctx, a)
 		if listErr != nil {
-			return nil, continuesAgentStateUnknownErr(todo.ID, a.MachineID, a.SessionID, listErr)
+			return nil, continuesAgentStateUnknownErr("assistant-tools.continues_agent_state_unknown", todo.ID, a.MachineID, a.SessionID, listErr)
 		}
 		if !hasSess {
 			if listed {
@@ -1239,7 +1239,7 @@ func (s *Service) stopContinuedTaskAgents(ctx context.Context, todo Todo) ([]Tod
 				// Absent from the hub cache without an authoritative missing confirmation on a
 				// listed connection (for example, stale hub cache while node says exists:true,
 				// closed listing gate, or probe error): refuse to stop or close it.
-				return nil, continuesAgentStateUnknownErr(todo.ID, a.MachineID, a.SessionID, nil)
+				return nil, continuesAgentStateUnknownErr("assistant-tools.continues_agent_state_unknown", todo.ID, a.MachineID, a.SessionID, nil)
 			}
 		}
 		// For the companion agy-<uuid> form a stopped exact row can coexist with two live panes whose
@@ -2425,7 +2425,7 @@ func (s *Service) reconcileBeforeManualRetry(ctx context.Context, planID string,
 			continue
 		}
 		if _, presence, serr := s.sessionState(ctx, a.MachineID, a.SessionID); presence == sessionPresenceUnknown {
-			return nil, false, retryRefused{retryAgentStateUnknownErr(cur.ID, a.MachineID, a.SessionID, serr)}
+			return nil, false, retryRefused{continuesAgentStateUnknownErr("assistant-tools.retry_agent_state_unknown", cur.ID, a.MachineID, a.SessionID, serr)}
 		}
 	}
 
