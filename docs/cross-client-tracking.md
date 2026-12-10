@@ -19,6 +19,7 @@
 
 | Item | Priority | Kind | Server | Web | iOS | Android | Harmony |
 | --- | --- | --- | --- | --- | --- | --- | --- |
+| [subscription-quota-account-label](#subscription-quota-account-label) | `P2` | `feature` | `experiment` | `experiment` | `gap` | `gap` | `gap` |
 | [quiet-relay-deliver-now](#quiet-relay-deliver-now) | `P2` | `feature` | `experiment` | `experiment` | `gap` | `gap` | `gap` |
 | [park-watch-auto-approve](#park-watch-auto-approve) | `P2` | `feature` | `experiment` | `experiment` | `experiment` | `experiment` | `gap` |
 | [task-dependencies-and-one-todo-home](#task-dependencies-and-one-todo-home) | `P1` | `sync-fix` | `gap` | `gap` | `gap` | `gap` | `gap` |
@@ -61,6 +62,26 @@
 | [meeting-bot-attendance-switch](#meeting-bot-attendance-switch) | `P2` | `feature` | `shipped` | `shipped` | `shipped` | `gap` | `gap` |
 
 ## Item profiles
+
+### subscription-quota-account-label
+
+**Title:** Subscription quota product titles and readable account labels · **Priority:** `P2` · **Kind:** `feature`
+
+1. **Client changes** (`feature`):
+   - Keep product and plan in the primary title and an optional account_label below it.
+   - Accept missing account_label and ignore unknown optional fields during rolling upgrades.
+2. **Impact**: People can distinguish subscription accounts without confusing their email with their plan.
+3. **Rollout**: Additive optional display metadata; account keys and existing quota fields remain unchanged. Native secondary-label rendering remains follow-up work under issue 28999.
+4. **Client status**:
+   - **Server** (`experiment`): Collects bounded Codex display claims, preserves Antigravity account keys, and carries labels through persistence and merging. Not deployed.
+   - **Web** (`experiment`): Cards, table, and timeline display the same secondary account label; old responses remain supported.
+   - **iOS** (`gap`): Existing decoder ignores the new field; secondary-label rendering is not implemented in this change. Tracked by issue 28999.
+   - **Android** (`gap`): Existing decoder ignores the new field; secondary-label rendering is not implemented in this change. Tracked by issue 28999.
+   - **Harmony** (`gap`): Existing decoder ignores the new field; secondary-label rendering is not implemented in this change. Tracked by issue 28999.
+5. **Exit bar**: Verify and ship the server and Web change; add native secondary-label rendering or record a product decision.
+6. **Evidence**:
+   - Issues: [#28999](https://github.com/nwverse/persona/issues/28999)
+   - Paths: `server/internal/proto/usagewindows.go`, `server/internal/node/usagewindows_codex.go`, `integrations/antigravity/src/usage.ts`, `web/src/views/UsagePopover.tsx`, `docs/server/usage-windows.md`
 
 ### quiet-relay-deliver-now
 
@@ -792,7 +813,7 @@
 4. **Client status**:
    - **Server** (`shipped`): First-share enrollment (`AutoEnrollFirstShareDevice`), the sharing site setting (`server/internal/hub/sharing_site.go`) and `show_tools` for Persona conversation shares (#26515).
    - **Web** (`shipped`): `web/src/sharing/SharingDialog.tsx`, `web/src/sharing/model.ts`, the header Share button and menu layout (`web/src/views/agent-menu-layout.ts`), and Settings › Hub › Sharing links (#26515).
-   - **iOS** (`shipped`): `AgentSharingSheet`, `AgentSharingModel`, `AssistantTopBar`, `ChatView`, `AgentActionMenu`, and Settings › Hub › Sharing links (`SharingSiteSettingsView`) (#26838, #26899).
+   - **iOS** (`shipped`): `AgentSharingSheet`, `AgentSharingModel`, `AssistantTopBar`, `ChatView`, `AgentActionMenu`, and Settings › Hub › Sharing links (`SharingSiteSettingsView`) (#26838, #26899). On a phone's drawer bar (the Tab Bar and Sidebar layouts) a Persona conversation has no header Share button (#29040); the Share entry is still in the conversation's top area, as the title menu's first item.
    - **Android** (`gap`): `AgentShareSheet` still follows the earlier flow (#26554).
    - **Harmony** (`gap`): `AgentSharingSheet.ets` still follows the earlier flow (#26555).
 5. **Exit bar**: Every client opens one Share sheet from the conversation header that lists missing prerequisites with their fixes, sets the sharing address, shows links with Stop sharing, and previews Markdown losslessly.

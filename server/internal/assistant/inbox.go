@@ -366,8 +366,12 @@ func (it *InboxItem) listed() InboxItem {
 	}
 	if g := currentSuggestion(it); g != nil {
 		g := *g
+		if g.AutoStartAt != nil {
+			t := *g.AutoStartAt
+			g.AutoStartAt = &t
+		}
 		g.TargetStale = !g.Handback && it.Mail == nil && g.MailTarget == nil && replySuggestionTargetChanged(it, &g)
-		g.Mentions, g.Changes, g.Cwd = slices.Clone(g.Mentions), slices.Clone(g.Changes), ""
+		g.Mentions, g.Changes, g.Links, g.Cwd = slices.Clone(g.Mentions), slices.Clone(g.Changes), slices.Clone(g.Links), ""
 		g.MailTarget = nil // the reply's internal conflict check, not a client's target to choose
 		g.Owner, g.SourceOf, g.ReplyInstruction = nil, "", ""
 		g.OnDemand, g.ReplyPublicationPending, g.ReplyPublicationFailed = false, false, false
@@ -397,9 +401,11 @@ func (it *InboxItem) listed() InboxItem {
 			}
 		}
 		a.Pending, a.Wake, a.SentOf, a.Lost, a.RecoveryAttempts = nil, false, "", nil, 0
+		a.SpawnedTodoIDs = nil
 		a.ProcessingTurn = ""
 		a.InterruptedByDisable = false
 		a.DeferredAt, a.WakeSlot = nil, false
+		a.AutoAgentNotify, a.AutoStartOf = nil, ""
 		c.Agent = &a
 	}
 	if it.TodoForward != nil {
