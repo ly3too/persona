@@ -65,6 +65,7 @@ func (r *Reader) diskSenders(ctx context.Context, sc *ownerScan) {
 	sc.disk = ownerDisk{senders: map[string]*ownerDiskSender{}, searched: map[string]bool{}, reasons: map[string]string{}}
 	byMachine := map[string][]proto.SenderQuery{}
 	machines := map[string]bool{}
+	matchedCalls := map[int]bool{}
 	for _, l := range sc.lines {
 		if l.line.persona {
 			continue
@@ -74,7 +75,8 @@ func (r *Reader) diskSenders(ctx context.Context, sc *ownerScan) {
 		if v.skip || (v.source != ownerSourceTyped && v.source != ownerSourceRoute) {
 			continue
 		}
-		if _, ok := sc.evidence.sender(v.words, l.line.item.TS, l.line.machine, l.line.session); ok {
+		if i, ok := sc.evidence.senderIndex(v.words, l.line.item.TS, l.line.machine, l.line.session); ok {
+			matchedCalls[i] = true
 			continue
 		}
 		q, ok := proto.SenderQueryFor(ownerLineID(l.line), l.line.item.TS, l.line.session, l.line.pane, v.words)
@@ -83,6 +85,9 @@ func (r *Reader) diskSenders(ctx context.Context, sc *ownerScan) {
 		}
 		byMachine[l.line.machine] = append(byMachine[l.line.machine], q)
 	}
+	// Only the calls that proved a line can affect a later page's verdict; keeping the rest would retain every
+	// tool call of the window for as long as the scan is cached.
+	sc.evidence.retain(matchedCalls)
 	var mu sync.Mutex
 	var wg sync.WaitGroup
 	for m := range machines {

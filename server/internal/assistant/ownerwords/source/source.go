@@ -264,9 +264,18 @@ func (e *ownerEvidence) sort() {
 
 // sender is the latest tool call of another session that carried words in the lookback before at; false for none.
 func (e *ownerEvidence) sender(words string, at time.Time, machine, session string) (ownerCall, bool) {
+	i, ok := e.senderIndex(words, at, machine, session)
+	if !ok {
+		return ownerCall{}, false
+	}
+	return e.calls[i], true
+}
+
+// senderIndex is sender's index in the time-ordered calls, so a scan can keep only the calls that proved a line.
+func (e *ownerEvidence) senderIndex(words string, at time.Time, machine, session string) (int, bool) {
 	windows, lookback := ownerWindows(words)
 	if len(windows) == 0 {
-		return ownerCall{}, false
+		return -1, false
 	}
 	from := at.Add(-lookback)
 	hi := sort.Search(len(e.calls), func(i int) bool { return e.calls[i].at.After(at) })
@@ -277,11 +286,28 @@ func (e *ownerEvidence) sender(words string, at time.Time, machine, session stri
 		}
 		for _, w := range windows {
 			if strings.Contains(c.words, w) {
-				return c, true
+				return i, true
 			}
 		}
 	}
-	return ownerCall{}, false
+	return -1, false
+}
+
+// retain drops every call that did not prove one of the scan's lines. The read finds calls for many possible
+// senders, but a window's worth of them is not needed after the verdicts are known; a later page asks the same
+// sender questions and gets the same answers from the matching calls that remain.
+func (e *ownerEvidence) retain(keep map[int]bool) {
+	if len(keep) == 0 {
+		e.calls = nil
+		return
+	}
+	out := make([]ownerCall, 0, len(keep))
+	for i, c := range e.calls {
+		if keep[i] {
+			out = append(out, c)
+		}
+	}
+	e.calls = out
 }
 
 // judgeOwnerSender settles a line judgeOwnerLine left to its sender: the owner's app record, another session's tool

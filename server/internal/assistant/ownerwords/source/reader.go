@@ -40,16 +40,30 @@ import (
 const ToolName = "owner_messages"
 
 const (
-	ownerMaxSpan      = 31 * 24 * time.Hour
-	ownerPageSize     = 500
-	ownerPageBudget   = 4000 // pages the read of one computer takes at most, across its sessions
-	ownerReadTimeout  = 4 * time.Minute
-	ownerCallTimeout  = 30 * time.Second
-	ownerReaders      = 4 // sessions of one computer read at once; the computers are read side by side
-	ownerCacheTTL     = 10 * time.Minute
-	ownerCacheMax     = 4
-	ownerDefaultLimit = 50
-	ownerMaxLimit     = 200
+	ownerMaxSpan     = 31 * 24 * time.Hour
+	ownerPageSize    = 200
+	ownerPageBudget  = 4000 // pages the read of one computer takes at most, across its sessions
+	ownerReadTimeout = 4 * time.Minute
+	ownerCallTimeout = 30 * time.Second
+	ownerReaders     = 4 // sessions of one computer read at once; the computers are read side by side
+	ownerPageCallers = 8 // session.items calls in flight at once, over every window read
+	// ownerReadMaxBytes is the most item payload one window read may take from every computer together. The page
+	// budget is per computer, so without this a fleet multiplies it; the byte budget is fleet-wide and stops the
+	// read instead of letting a large active fleet allocate without a bound. What was not reached is reported as
+	// unread or incomplete, just as the page and time budgets report it.
+	ownerReadMaxBytes = 192 << 20
+	// ownerReadMaxItemBytes refuses to unpack one item larger than this. Ordinary pages clip text and tool inputs
+	// far below it; an older or unusual node can still send a whole transcript item, and decoding its tool arguments
+	// into an interface tree would multiply that one payload several times.
+	ownerReadMaxItemBytes = 1 << 20
+	// The result cache keeps at most a few windows, for a short time and within a byte budget of its own. A scan
+	// larger than one entry's share still answers the caller that read it, but is not kept for the next page.
+	ownerCacheTTL           = 10 * time.Minute
+	ownerCacheMax           = 4
+	ownerCacheMaxBytes      = 64 << 20
+	ownerCacheEntryMaxBytes = 16 << 20
+	ownerDefaultLimit       = 50
+	ownerMaxLimit           = 200
 	// ownerPageBytes is the most of the rows' JSON one answer carries, whatever limit asks: the MCP boundary passes
 	// 48 KB of a result and keeps only the head and the tail of a longer one (mcpserver/result_guard.go), which would
 	// drop rows from the middle of a page while next_cursor still pointed past them.
@@ -68,6 +82,56 @@ const (
 
 // errStillReading answers a call that gave up while the read of its window went on: the next call gets that read.
 var errStillReading = errors.New(ToolName + ": still reading every computer for this window; call again with the same arguments in a minute")
+
+// errOwnerReadBytes stops a read at its fleet-wide item-byte budget. It is reported as unread or incomplete, never
+// returned as a tool failure: the rows read so far are still a partial answer with the gap named.
+var errOwnerReadBytes = errors.New("the read's byte budget ran out")
+
+// ownerLimits are the cache and read bounds. New fills the defaults; a test may narrow one field on a Reader before
+// its first call. Zero or negative fields fall back to their defaults.
+type ownerLimits struct {
+	cacheTTL        time.Duration
+	cacheEntries    int
+	cacheBytes      int64
+	cacheEntryBytes int64
+	readBytes       int64
+	readItemBytes   int64
+}
+
+func defaultOwnerLimits() ownerLimits {
+	return ownerLimits{
+		cacheTTL:        ownerCacheTTL,
+		cacheEntries:    ownerCacheMax,
+		cacheBytes:      ownerCacheMaxBytes,
+		cacheEntryBytes: ownerCacheEntryMaxBytes,
+		readBytes:       ownerReadMaxBytes,
+		readItemBytes:   ownerReadMaxItemBytes,
+	}
+}
+
+// withDefaults fills a zero value so a Reader built without New still has the production bounds.
+func (l ownerLimits) withDefaults() ownerLimits {
+	d := defaultOwnerLimits()
+	if l.cacheTTL <= 0 {
+		l.cacheTTL = d.cacheTTL
+	}
+	if l.cacheEntries <= 0 {
+		l.cacheEntries = d.cacheEntries
+	}
+	if l.cacheBytes <= 0 {
+		l.cacheBytes = d.cacheBytes
+	}
+	if l.cacheEntryBytes <= 0 {
+		l.cacheEntryBytes = d.cacheEntryBytes
+	}
+	if l.readBytes <= 0 {
+		l.readBytes = d.readBytes
+	}
+	if l.readItemBytes <= 0 {
+		l.readItemBytes = d.readItemBytes
+	}
+	return l
+}
 
 type ownerMessagesArgs struct {
 	Since       string   `json:"since"`
@@ -170,14 +234,21 @@ type ownerScan struct {
 	unread     []ownerGap // what was not read at all: an offline computer, one no session of which answered, a session never reached
 	incomplete []ownerGap // what was read only part of the way: a session not read back to the window's start, a disk search that did not finish
 	at         time.Time  // when the read finished
+	bytes      int64      // estimated bytes kept by the finished scan, for the cache's byte budget
+	readBytes  int64      // item payload the read took from every computer, for its own bound
+	expire     *time.Timer
 	done       chan struct{}
 }
 
 // ownerGap is one entry of unread or incomplete: the computer it is about and the words a result gives it.
 type ownerGap struct{ machine, text string }
 
-// finished says whether the read is over.
+// finished says whether the read is over. A scan built without a done channel (a unit fixture) is finished once its
+// finish time is set.
 func (sc *ownerScan) finished() bool {
+	if sc.done == nil {
+		return !sc.at.IsZero()
+	}
 	select {
 	case <-sc.done:
 		return true
@@ -186,9 +257,14 @@ func (sc *ownerScan) finished() bool {
 	}
 }
 
-// stale says whether the read is over and older than ownerCacheTTL: a window still open shows what came since only
+// stale says whether the read is over and older than the default TTL: a window still open shows what came since only
 // after a new read. A read still going on is never stale.
-func (sc *ownerScan) stale() bool { return sc.finished() && time.Since(sc.at) >= ownerCacheTTL }
+func (sc *ownerScan) stale() bool { return sc.staleAt(time.Now(), ownerCacheTTL) }
+
+// staleAt is stale at now with ttl. at is set before done is closed, so a finished scan's at is safe to read.
+func (sc *ownerScan) staleAt(now time.Time, ttl time.Duration) bool {
+	return sc.finished() && now.Sub(sc.at) >= ttl
+}
 
 // ownerScanKey is a window; one read of it covers every computer, whichever computer a call asks about, since a
 // line's sender may be a session on another computer.
@@ -214,13 +290,21 @@ type Host interface {
 // Reader answers owner_messages over its host, keeping the last few reads so the pages of one answer come from one
 // read. The zero Reader is not one: New makes it.
 type Reader struct {
-	host  Host
-	mu    sync.Mutex
-	scans map[ownerScanKey]*ownerScan
+	host      Host
+	mu        sync.Mutex
+	scans     map[ownerScanKey]*ownerScan
+	limits    ownerLimits
+	pageSlots chan struct{}
 }
 
 // New is a Reader over h.
-func New(h Host) *Reader { return &Reader{host: h, scans: map[ownerScanKey]*ownerScan{}} }
+func New(h Host) *Reader {
+	return &Reader{host: h, scans: map[ownerScanKey]*ownerScan{}, limits: defaultOwnerLimits(),
+		pageSlots: make(chan struct{}, ownerPageCallers)}
+}
+
+// policy is the reader's bounds, with the defaults filling a partial or zero value.
+func (r *Reader) policy() ownerLimits { return r.limits.withDefaults() }
 
 // Answer answers an owner_messages call with these arguments. Who may call it is the caller's to decide.
 func (r *Reader) Answer(ctx context.Context, raw json.RawMessage) (string, error) {
@@ -370,13 +454,18 @@ func (r *Reader) targets(ctx context.Context, from time.Time) []ownerTarget {
 // the same window share a read going on; it does not stop when a caller gives up, and the next call gets it.
 // targets lists what a new read reads.
 func (r *Reader) scanCached(ctx context.Context, key ownerScanKey, targets func() []ownerTarget) (*ownerScan, error) {
+	p := r.policy()
+	now := time.Now()
 	r.mu.Lock()
+	r.evictExpiredLocked(now, p.cacheTTL)
 	sc := r.scans[key]
 	r.mu.Unlock()
-	if sc == nil || sc.stale() {
+	if sc == nil || sc.staleAt(now, p.cacheTTL) {
 		list := targets()
 		r.mu.Lock()
-		if sc = r.scans[key]; sc == nil || sc.stale() {
+		now = time.Now()
+		r.evictExpiredLocked(now, p.cacheTTL)
+		if sc = r.scans[key]; sc == nil || sc.staleAt(now, p.cacheTTL) {
 			sc = &ownerScan{done: make(chan struct{})}
 			r.keepScan(key, sc)
 			go r.scan(context.WithoutCancel(ctx), key, list, sc)
@@ -391,24 +480,182 @@ func (r *Reader) scanCached(ctx context.Context, key ownerScanKey, targets func(
 	}
 }
 
-// keepScan keeps sc as the read of key, dropping the oldest finished read when the book is full. Called with r.mu.
+// keepScan makes sc the read of key. Called with r.mu. The entry-count and byte limits drop the oldest finished
+// reads; a read still going on cannot be evicted because its callers may be waiting for it.
 func (r *Reader) keepScan(key ownerScanKey, sc *ownerScan) {
-	delete(r.scans, key)
-	for len(r.scans) >= ownerCacheMax {
-		var oldest ownerScanKey
-		var at time.Time
-		found := false
-		for k, old := range r.scans {
-			if old.finished() && (!found || old.at.Before(at)) {
-				oldest, at, found = k, old.at, true
-			}
+	p := r.policy()
+	if old := r.scans[key]; old != nil {
+		r.removeScanLocked(key, old)
+	}
+	if sc.finished() {
+		if sc.bytes == 0 {
+			sc.bytes = ownerScanBytes(sc)
 		}
-		if !found {
-			break // every read kept is still going on
+		if sc.bytes > p.cacheEntryBytes {
+			return // a finished oversized read is never cached, however it was inserted
 		}
-		delete(r.scans, oldest)
 	}
 	r.scans[key] = sc
+	r.enforceCacheLocked(time.Now(), p)
+}
+
+// finishScanAt records a finished read's size, keeps it only when it fits the entry and total budgets, and arms its
+// expiry. at is a parameter so tests can order reads without sleeping. Called once by the scan goroutine.
+func (r *Reader) finishScanAt(key ownerScanKey, sc *ownerScan, at time.Time) {
+	sc.at = at
+	sc.bytes = ownerScanBytes(sc)
+	// Publish the finished fields before taking the lock: cache enforcement must count this scan as finished, and
+	// closing done gives every waiter the happens-before for the lines and evidence written above.
+	if sc.done != nil {
+		close(sc.done)
+	}
+	p := r.policy()
+	r.mu.Lock()
+	if r.scans[key] == sc {
+		if sc.bytes > p.cacheEntryBytes {
+			r.removeScanLocked(key, sc) // served to this caller, but not kept for the next page
+		} else {
+			r.enforceCacheLocked(at, p)
+			if r.scans[key] == sc {
+				r.armExpiryLocked(key, sc, p.cacheTTL)
+			}
+		}
+	}
+	r.mu.Unlock()
+}
+
+// finishScan is finishScanAt at now.
+func (r *Reader) finishScan(key ownerScanKey, sc *ownerScan) { r.finishScanAt(key, sc, time.Now()) }
+
+// armExpiryLocked drops sc at its TTL even when nobody calls the tool again, so a finished read does not stay in
+// the map until another window happens to be requested. Called with r.mu.
+func (r *Reader) armExpiryLocked(key ownerScanKey, sc *ownerScan, ttl time.Duration) {
+	sc.expire = time.AfterFunc(ttl, func() {
+		r.mu.Lock()
+		if r.scans[key] == sc {
+			r.removeScanLocked(key, sc)
+		}
+		r.mu.Unlock()
+	})
+}
+
+// removeScanLocked forgets sc and stops its expiry timer. Called with r.mu.
+func (r *Reader) removeScanLocked(key ownerScanKey, sc *ownerScan) {
+	if r.scans[key] != sc {
+		return
+	}
+	if sc.expire != nil {
+		sc.expire.Stop()
+		sc.expire = nil
+	}
+	delete(r.scans, key)
+}
+
+// evictExpiredLocked removes finished reads older than ttl. Called with r.mu.
+func (r *Reader) evictExpiredLocked(now time.Time, ttl time.Duration) {
+	for key, sc := range r.scans {
+		if sc.staleAt(now, ttl) {
+			r.removeScanLocked(key, sc)
+		}
+	}
+}
+
+// enforceCacheLocked evicts the oldest finished read until the map is within the entry-count and total-byte limits,
+// or only reads still going on remain (their size is not known and their waiters need them). Called with r.mu.
+func (r *Reader) enforceCacheLocked(now time.Time, p ownerLimits) {
+	for {
+		r.evictExpiredLocked(now, p.cacheTTL)
+		var oldestKey ownerScanKey
+		var oldest *ownerScan
+		var total int64
+		for key, sc := range r.scans {
+			if !sc.finished() {
+				continue
+			}
+			total += sc.bytes
+			if oldest == nil || sc.at.Before(oldest.at) || (sc.at.Equal(oldest.at) && ownerScanKeyBefore(key, oldestKey)) {
+				oldestKey, oldest = key, sc
+			}
+		}
+		if len(r.scans) <= p.cacheEntries && total <= p.cacheBytes {
+			return
+		}
+		if oldest == nil {
+			return
+		}
+		r.removeScanLocked(oldestKey, oldest)
+	}
+}
+
+// ownerScanKeyBefore orders two equal-time reads deterministically.
+func ownerScanKeyBefore(a, b ownerScanKey) bool {
+	if !a.from.Equal(b.from) {
+		return a.from.Before(b.from)
+	}
+	return a.until.Before(b.until)
+}
+
+// ownerItemBytes estimates the wire payload and fixed item state one decoded proto.Item contributes. It is used
+// both for the read's fleet-wide byte budget and for the retained-size cache accounting; it is deliberately an
+// estimate, not a measurement of the Go heap.
+func ownerItemBytes(it proto.Item) int64 {
+	n := int64(512 + len(it.ID) + len(it.Role) + len(it.Kind) + len(it.Text) + len(it.ToolInput) +
+		len(it.ToolName) + len(it.ToolUseID) + len(it.ClientMsgID) + len(it.From) + len(it.SourceFingerprint))
+	if it.Outcome != nil {
+		n += int64(len(it.Outcome.Tail) + len(it.Outcome.Patch))
+		for _, a := range it.Outcome.Answers {
+			n += int64(len(a))
+		}
+		for _, f := range it.Outcome.Files {
+			n += int64(len(f.Path))
+		}
+	}
+	if it.Task != nil {
+		n += int64(len(it.Task.Title) + len(it.Task.Detail) + len(it.Task.OutputFile))
+	}
+	for _, q := range it.QuestionReplies {
+		n += int64(len(q.Question) + len(q.Answer))
+	}
+	return n
+}
+
+// ownerScanBytes estimates the bytes a finished scan keeps: its candidate lines, the sender evidence that matched
+// them, its gaps and the disk verdicts. Targets are shared by their lines, so each is counted once.
+func ownerScanBytes(sc *ownerScan) int64 {
+	if sc == nil {
+		return 0
+	}
+	n := int64(1024)
+	targets := map[*ownerTarget]bool{}
+	for _, l := range sc.lines {
+		n += ownerItemBytes(l.line.item) + int64(64+len(l.line.machine)+len(l.line.session)+len(l.line.pane))
+		if l.target != nil && !targets[l.target] {
+			targets[l.target] = true
+			n += int64(256 + len(l.target.machine) + len(l.target.machineName) + len(l.target.session) +
+				len(l.target.title) + len(l.target.link) + len(l.target.pane))
+		}
+	}
+	for _, c := range sc.evidence.calls {
+		n += int64(256 + len(c.words))
+	}
+	for _, g := range sc.unread {
+		n += int64(64 + len(g.machine) + len(g.text))
+	}
+	for _, g := range sc.incomplete {
+		n += int64(64 + len(g.machine) + len(g.text))
+	}
+	for k, s := range sc.disk.senders {
+		if s != nil {
+			n += int64(128 + len(k) + len(s.who) + len(s.tool) + len(s.pane))
+		}
+	}
+	for m := range sc.disk.searched {
+		n += int64(32 + len(m))
+	}
+	for m, reason := range sc.disk.reasons {
+		n += int64(64 + len(m) + len(reason))
+	}
+	return n
 }
 
 // scan reads key's window over targets into sc, then asks the computers' disks for senders (disk.go), and closes
@@ -420,17 +667,27 @@ func (r *Reader) scan(ctx context.Context, key ownerScanKey, targets []ownerTarg
 			offline[d.ID] = cmp.Or(d.Name, d.ID)
 		}
 	}
-	read := ownerScanTargets(ctx, targets, key.from, key.until, r.readPage, offline, ownerPageBudget)
+	read := ownerScanTargetsWith(ctx, targets, key.from, key.until, r.readPage, offline, ownerPageBudget,
+		ownerReadOptions{maxBytes: r.policy().readBytes, maxItemBytes: r.policy().readItemBytes})
 	sc.lines, sc.evidence, sc.unread, sc.incomplete = read.lines, read.evidence, read.unread, read.incomplete
+	sc.readBytes = read.readBytes
 	r.diskSenders(ctx, sc)
 	sortGaps(sc.unread)
 	sortGaps(sc.incomplete)
-	sc.at = time.Now()
-	close(sc.done)
+	r.finishScan(key, sc)
 }
 
-// readPage reads one page through the host.
+// readPage reads one page through the host. The slot bounds pages being decoded at once across every window read;
+// waiting for one still honors the scan's context and does not consume the per-call timeout.
 func (r *Reader) readPage(ctx context.Context, machine, session string, before int) (ownerPage, error) {
+	if r.pageSlots != nil {
+		select {
+		case r.pageSlots <- struct{}{}:
+			defer func() { <-r.pageSlots }()
+		case <-ctx.Done():
+			return ownerPage{}, ctx.Err()
+		}
+	}
 	ctx, cancel := context.WithTimeout(ctx, ownerCallTimeout)
 	defer cancel()
 	params := map[string]any{"session_id": session, "limit": ownerPageSize, "lazy_images": true}
@@ -442,11 +699,89 @@ func (r *Reader) readPage(ctx context.Context, machine, session string, before i
 	return page, err
 }
 
+// ownerReadOptions bounds one fleet read. maxBytes <= 0 leaves the byte budget off (the page and time budgets still
+// apply); readers is the session concurrency of one computer and machines limits how many computers are read at
+// once, with <= 0 meaning the usual side-by-side read of every computer.
+type ownerReadOptions struct {
+	maxBytes     int64
+	maxItemBytes int64
+	readers      int
+	machines     int
+}
+
+// ownerByteBudget is the item payload every computer's readers may take together. Claiming a whole page before it is
+// unpacked keeps the total independent of the number of computers; once a page does not fit, no later page starts.
+type ownerByteBudget struct {
+	limit, itemLimit int64
+	used             atomic.Int64
+	closed           atomic.Bool
+}
+
+func newOwnerByteBudget(limit, itemLimit int64) *ownerByteBudget {
+	if limit <= 0 {
+		return nil
+	}
+	if itemLimit <= 0 {
+		itemLimit = ownerReadMaxItemBytes
+	}
+	return &ownerByteBudget{limit: limit, itemLimit: itemLimit}
+}
+
+func (b *ownerByteBudget) ready() bool { return b == nil || !b.closed.Load() }
+
+func (b *ownerByteBudget) usedBytes() int64 {
+	if b == nil {
+		return 0
+	}
+	return b.used.Load()
+}
+
+// takePage claims all of a decoded page's estimated bytes. It refuses the page when one item is over the item cap or
+// the fleet budget has not enough left, and closes the budget so other computers stop before their next page.
+func (b *ownerByteBudget) takePage(items []proto.Item) bool {
+	if b == nil {
+		return true
+	}
+	if b.closed.Load() {
+		return false
+	}
+	var n int64
+	for _, it := range items {
+		cost := ownerItemBytes(it)
+		if cost > b.itemLimit {
+			b.closed.Store(true)
+			return false
+		}
+		n += cost
+	}
+	for {
+		if b.closed.Load() {
+			return false
+		}
+		used := b.used.Load()
+		if n > b.limit-used {
+			b.closed.Store(true)
+			return false
+		}
+		if b.used.CompareAndSwap(used, used+n) {
+			if used+n >= b.limit {
+				b.closed.Store(true)
+			}
+			return true
+		}
+	}
+}
+
 // ownerScanTargets reads every target's lines in [from, until) and tool calls from ownerLookback before it, within
 // ownerReadTimeout: the computers side by side, each a few sessions at once within a budget of its own of pages
 // (ownerPageBudget), so one busy computer does not use up another's read. The targets of an offline computer are not
-// read.
+// read. The byte budget, when set, is shared by every computer.
 func ownerScanTargets(ctx context.Context, targets []ownerTarget, from, until time.Time, read ownerReader, offline map[string]string, pages int) *ownerScan {
+	return ownerScanTargetsWith(ctx, targets, from, until, read, offline, pages, ownerReadOptions{})
+}
+
+// ownerScanTargetsWith is ownerScanTargets with explicit concurrency and byte bounds.
+func ownerScanTargetsWith(ctx context.Context, targets []ownerTarget, from, until time.Time, read ownerReader, offline map[string]string, pages int, opts ownerReadOptions) *ownerScan {
 	ctx, cancel := context.WithTimeout(ctx, ownerReadTimeout)
 	defer cancel()
 	sc := &ownerScan{}
@@ -465,11 +800,28 @@ func ownerScanTargets(ctx context.Context, targets []ownerTarget, from, until ti
 		}
 		byMachine[t.machine] = append(byMachine[t.machine], t)
 	}
+	readers := opts.readers
+	if readers <= 0 {
+		readers = ownerReaders
+	}
+	bytes := newOwnerByteBudget(opts.maxBytes, opts.maxItemBytes)
+	var machineSlots chan struct{}
+	if opts.machines > 0 && opts.machines < len(machines) {
+		machineSlots = make(chan struct{}, opts.machines)
+	}
 	var mu sync.Mutex
 	var wg sync.WaitGroup
 	for _, m := range machines {
 		wg.Go(func() {
-			got := ownerReadMachine(ctx, byMachine[m], from, until, read, pages)
+			if machineSlots != nil {
+				select {
+				case machineSlots <- struct{}{}:
+					defer func() { <-machineSlots }()
+				case <-ctx.Done():
+					// The read is over; still report this computer's targets as unread below.
+				}
+			}
+			got := ownerReadMachineWith(ctx, byMachine[m], from, until, read, pages, readers, bytes)
 			mu.Lock()
 			defer mu.Unlock()
 			sc.lines = append(sc.lines, got.lines...)
@@ -479,6 +831,7 @@ func ownerScanTargets(ctx context.Context, targets []ownerTarget, from, until ti
 		})
 	}
 	wg.Wait()
+	sc.readBytes = bytes.usedBytes()
 	sortGaps(sc.unread)
 	sortGaps(sc.incomplete)
 	sc.evidence.sort()
@@ -489,22 +842,33 @@ func ownerScanTargets(ctx context.Context, targets []ownerTarget, from, until ti
 // (its read failed, or the budget or the time ran out before it) is unread; one read part of the way is incomplete. A
 // computer none of whose sessions could be read is unread as a whole, not a computer with nothing to say.
 func ownerReadMachine(ctx context.Context, targets []*ownerTarget, from, until time.Time, read ownerReader, pages int) *ownerScan {
+	return ownerReadMachineWith(ctx, targets, from, until, read, pages, ownerReaders, nil)
+}
+
+// ownerReadMachineWith is ownerReadMachine with explicit session concurrency and the fleet byte budget.
+func ownerReadMachineWith(ctx context.Context, targets []*ownerTarget, from, until time.Time, read ownerReader, pages, readers int, bytes *ownerByteBudget) *ownerScan {
 	sc := &ownerScan{}
 	var mu sync.Mutex
 	var budget atomic.Int64
 	budget.Store(int64(pages))
-	failed, skipped := 0, 0
+	failed, skipped, byteSkipped := 0, 0, 0
 	work := make(chan *ownerTarget)
 	var wg sync.WaitGroup
-	for range ownerReaders {
+	for range readers {
 		wg.Go(func() {
 			for t := range work {
-				lines, calls, pages, done, err := ownerReadTarget(ctx, t, from, until, read, &budget)
+				lines, calls, pages, done, err := ownerReadTargetBudget(ctx, t, from, until, read, &budget, bytes)
 				where := t.machineName + " / " + t.title + " (" + t.session + "): "
 				mu.Lock()
 				sc.lines = append(sc.lines, lines...)
 				sc.evidence.calls = append(sc.evidence.calls, calls...)
 				switch {
+				case errors.Is(err, errOwnerReadBytes) && pages == 0:
+					skipped++
+					byteSkipped++
+					sc.unread = append(sc.unread, ownerGap{machine: t.machine, text: where + "not read (the read's byte budget ran out first)"})
+				case errors.Is(err, errOwnerReadBytes):
+					sc.incomplete = append(sc.incomplete, ownerGap{machine: t.machine, text: where + "not read back to the window's start (the read's byte budget ran out)"})
 				case err != nil && pages == 0:
 					failed++
 					sc.unread = append(sc.unread, ownerGap{machine: t.machine, text: where + err.Error()})
@@ -530,6 +894,8 @@ func ownerReadMachine(ctx context.Context, targets []*ownerTarget, from, until t
 		switch {
 		case skipped == 0:
 			why = "every read failed"
+		case failed == 0 && byteSkipped == skipped:
+			why = "not read (the read's byte budget ran out first)"
 		case failed == 0:
 			why = "not read (the read's time or page budget ran out first)"
 		}
@@ -542,13 +908,21 @@ func ownerReadMachine(ctx context.Context, targets []*ownerTarget, from, until t
 // lines in the window, and its tool calls from the lookback before it. pages: how many pages it read; done: it read
 // back that far.
 func ownerReadTarget(ctx context.Context, t *ownerTarget, from, until time.Time, read ownerReader, budget *atomic.Int64) (lines []ownerScanned, calls []ownerCall, pages int, done bool, err error) {
+	return ownerReadTargetBudget(ctx, t, from, until, read, budget, nil)
+}
+
+// ownerReadTargetBudget is ownerReadTarget with the fleet byte budget.
+func ownerReadTargetBudget(ctx context.Context, t *ownerTarget, from, until time.Time, read ownerReader, pageBudget *atomic.Int64, bytes *ownerByteBudget) (lines []ownerScanned, calls []ownerCall, pages int, done bool, err error) {
 	start := from.Add(-ownerLookback)
 	who := t.machineName + " / " + t.title
 	var ev ownerEvidence
 	before := 0
 	for {
-		if ctx.Err() != nil || budget.Add(-1) < 0 {
+		if ctx.Err() != nil || pageBudget.Add(-1) < 0 {
 			return lines, ev.calls, pages, false, nil
+		}
+		if !bytes.ready() {
+			return lines, ev.calls, pages, false, errOwnerReadBytes
 		}
 		page, err := read(ctx, t.machine, t.session, before)
 		if err != nil {
@@ -556,6 +930,12 @@ func ownerReadTarget(ctx context.Context, t *ownerTarget, from, until time.Time,
 				return lines, ev.calls, pages, false, nil
 			}
 			return lines, ev.calls, pages, false, err
+		}
+		if !bytes.takePage(page.Items) {
+			if ctx.Err() != nil {
+				return lines, ev.calls, pages, false, nil
+			}
+			return lines, ev.calls, pages, false, errOwnerReadBytes
 		}
 		pages++
 		typed := map[int]bool{}
@@ -581,9 +961,14 @@ func ownerReadTarget(ctx context.Context, t *ownerTarget, from, until time.Time,
 				ev.add(it, t.machine, t.session, who)
 				continue
 			}
-			if it.Role == "user" && !it.TS.Before(from) {
-				lines = append(lines, ownerScanned{target: t, line: ownerLine{item: it, machine: t.machine, session: t.session,
-					pane: t.pane, persona: t.persona, typedTurn: typed[it.Seq]}})
+			// judgeOwnerLine only lists user text; tool results and other roles were retained before only to be
+			// dropped later, carrying their full output through the read and the cache.
+			if it.Role == "user" && it.Kind == proto.KindText && !it.TS.Before(from) {
+				line := ownerLine{item: it, machine: t.machine, session: t.session, pane: t.pane, persona: t.persona,
+					typedTurn: typed[it.Seq]}
+				if !judgeOwnerLine(line).skip {
+					lines = append(lines, ownerScanned{target: t, line: line})
+				}
 			}
 		}
 		if reached || !page.HasMore || len(page.Items) == 0 || first <= 1 || (before > 0 && first >= before) {
