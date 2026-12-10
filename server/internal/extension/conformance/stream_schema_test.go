@@ -20,8 +20,9 @@ func TestStreamContractsDoNotActivateRuntime(t *testing.T) {
 	// connector tool answers (#14730). release_entities enables verified cross-source release correlation.
 	// memory_applicability and memory_applicability_reincluded advertise the H2.5-1 memory wire contract.
 	// assistant_session_places advertises the bounded batch coordinate lookup.
+	// model_candidate_effort advertises per-candidate reasoning effort on model.complete.
 	// Other runtime capabilities remain contract-only.
-	if !reflect.DeepEqual(extension.HubCapabilities(), []string{extension.HubInboxGroup, extension.HubInboxGroupState, extension.HubToolImages, extension.HubToolViews, extension.HubReleaseEntities, extension.HubMemoryApplicability, extension.HubMemoryApplicabilityReincluded, extension.HubAssistantSessionPlaces}) {
+	if !reflect.DeepEqual(extension.HubCapabilities(), []string{extension.HubInboxGroup, extension.HubInboxGroupState, extension.HubToolImages, extension.HubToolViews, extension.HubReleaseEntities, extension.HubMemoryApplicability, extension.HubMemoryApplicabilityReincluded, extension.HubAssistantSessionPlaces, extension.HubModelCandidateEffort}) {
 		t.Fatalf("hub capabilities changed without an intentional runtime rollout: %v", extension.HubCapabilities())
 	}
 	for _, dir := range []string{"", "invalid"} {

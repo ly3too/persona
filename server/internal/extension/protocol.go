@@ -170,12 +170,15 @@ const (
 	// HubAssistantSessionPlaces advertises the bounded assistant.session_places batch lookup of logical roots and
 	// conversation place coordinates for extensions with assistant.read.
 	HubAssistantSessionPlaces = "assistant_session_places"
+	// HubModelCandidateEffort accepts an ordered candidates list whose entries may carry their own reasoning effort
+	// on model.complete and reports the effective effort in the result and failed attempts.
+	HubModelCandidateEffort = "model_candidate_effort"
 )
 
 // HubCapabilities are this hub's.
 func HubCapabilities() []string {
 	return []string{HubInboxGroup, HubInboxGroupState, HubToolImages, HubToolViews, HubReleaseEntities,
-		HubMemoryApplicability, HubMemoryApplicabilityReincluded, HubAssistantSessionPlaces}
+		HubMemoryApplicability, HubMemoryApplicabilityReincluded, HubAssistantSessionPlaces, HubModelCandidateEffort}
 }
 
 // ExtensionInfo is the plugin as the hub installed it.

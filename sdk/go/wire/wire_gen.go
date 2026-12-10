@@ -1791,10 +1791,11 @@ const (
 	HubCapabilityMemoryApplicability           = "memory_applicability"
 	HubCapabilityMemoryApplicabilityReincluded = "memory_applicability_reincluded"
 	HubCapabilityAssistantSessionPlaces        = "assistant_session_places"
+	HubCapabilityModelCandidateEffort          = "model_candidate_effort"
 )
 
 // HubCapabilities are the values of HubCapability, in order.
-var HubCapabilities = []string{"inbox_group", "inbox_group_state", "tool_images", "tool_views", "release_entities", "memory_applicability", "memory_applicability_reincluded", "assistant_session_places"}
+var HubCapabilities = []string{"inbox_group", "inbox_group_state", "tool_images", "tool_views", "release_entities", "memory_applicability", "memory_applicability_reincluded", "assistant_session_places", "model_candidate_effort"}
 
 // InitializeParams: what the hub sends first. The extension is under extension; hubs before the rename (#1844) send
 // it as plugin, newer hubs send both.
@@ -8327,6 +8328,31 @@ const (
 // ModelRoles are the values of ModelRole, in order.
 var ModelRoles = []string{"user", "assistant"}
 
+// ModelEffort: A candidate's requested reasoning effort. off asks the provider to turn thinking off through each
+// protocol's standard no-thinking encoding; minimal is for protocols that express it, while low through max select a
+// level. The hub applies the model and provider catalog's compatibility rules and omits the result's effort when the
+// requested value cannot take effect.
+const (
+	ModelEffortOff     = "off"
+	ModelEffortMinimal = "minimal"
+	ModelEffortLow     = "low"
+	ModelEffortMedium  = "medium"
+	ModelEffortHigh    = "high"
+	ModelEffortXhigh   = "xhigh"
+	ModelEffortMax     = "max"
+)
+
+// ModelEfforts are the values of ModelEffort, in order.
+var ModelEfforts = []string{"off", "minimal", "low", "medium", "high", "xhigh", "max"}
+
+// ModelCandidate: one candidate model of model.complete with its optional reasoning effort. The models are tried in
+// list order, as with the legacy models field.
+type ModelCandidate struct {
+	// A model id offered by a provider the user configured in Settings › Model providers.
+	Model  string `json:"model"`
+	Effort string `json:"effort,omitempty"`
+}
+
 // ModelCompleteParams: model.complete (models): one answer to a conversation that starts and ends with the user's
 // turn, the turns alternating.
 type ModelCompleteParams struct {
@@ -8354,6 +8380,12 @@ type ModelCompleteParams struct {
 	// the call runs on the purpose's model, as it always did; a hub older than this field answers invalid_params
 	// (unknown field "models").
 	Models []string `json:"models,omitempty"`
+	// Ordered candidate models with an optional per-candidate effort (hub capability model_candidate_effort). It is
+	// mutually exclusive with models, has 1 to 8 entries, and each model id appears at most once in the list. The same
+	// failover, timeout and user candidate-mode rules as models apply. When the purpose's candidate mode is off or
+	// custom, this request list is ignored exactly as models is. A hub without model_candidate_effort answers
+	// invalid_params (unknown field "candidates"); send models instead.
+	Candidates []ModelCandidate `json:"candidates,omitempty"`
 }
 
 // ModelUsage: what the call spent, every request of it together (a second try for json_schema included), as the
@@ -8379,6 +8411,10 @@ type ModelCompleteResult struct {
 	Usage ModelUsage `json:"usage"`
 	// With models (or the user's own list): the candidate that answered.
 	Candidate string `json:"candidate,omitempty"`
+	// Only for a request that used candidates and whose answering candidate named an effort: the effective reasoning
+	// level for that call after the model and provider capability rules. Omitted when that candidate named no effort or
+	// the requested value could not take effect. Never added to a legacy models response.
+	Effort string `json:"effort,omitempty"`
 	// The candidates that failed before it, in order.
 	Attempts []ModelAttempt `json:"attempts,omitempty"`
 }
@@ -8386,7 +8422,11 @@ type ModelCompleteResult struct {
 // ModelAttempt: A candidate that did not answer: its model, the error code it failed with (a ModelErrorCode; a reply
 // with no text is model_failed), what happened, how long it took and what it spent.
 type ModelAttempt struct {
-	Model   string `json:"model"`
+	Model string `json:"model"`
+	// Only for a request that used candidates and this failed candidate named an effort: the effective reasoning level
+	// for its attempt. Omitted when it named no effort, could not be called, or the requested value could not take
+	// effect.
+	Effort  string `json:"effort,omitempty"`
 	Code    string `json:"code"`
 	Message string `json:"message"`
 	// model_paused: when its connection lets go, an RFC 3339 time.
@@ -13168,6 +13208,7 @@ var newDef = map[string]func() any{
 	"LeaderReportEvent":               func() any { return new(LeaderReportEvent) },
 	"ModelContentPart":                func() any { return new(ModelContentPart) },
 	"ModelMessage":                    func() any { return new(ModelMessage) },
+	"ModelCandidate":                  func() any { return new(ModelCandidate) },
 	"ModelCompleteParams":             func() any { return new(ModelCompleteParams) },
 	"ModelUsage":                      func() any { return new(ModelUsage) },
 	"ModelCompleteResult":             func() any { return new(ModelCompleteResult) },
