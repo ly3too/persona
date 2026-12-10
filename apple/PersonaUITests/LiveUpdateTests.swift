@@ -366,6 +366,7 @@ final class LiveUpdateTests: XCTestCase {
         field.tap() // the model button is on the open composer's second row
         let modes = app.buttons["shell-composer-modes"]
         XCTAssertTrue(modes.waitForExistence(timeout: 10), "the composer's model button")
+        keep("composer-button-closed")
         modes.tap()
         let other = NSPredicate(format: "label BEGINSWITH %@", "其他模型") // i18n-ignore: the test runs in zh-Hans
         XCTAssertTrue(app.buttons.matching(other).firstMatch.waitForExistence(timeout: 5), "the model menu opened:\n\(app.debugDescription)")
