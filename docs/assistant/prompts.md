@@ -79,7 +79,8 @@ the context tags, and Feishu routing uses the structured topic and run records.
 
 ### Tool guidance (#6274)
 
-1. The translation JSON routes and the background mail pass reach `translateTexts` or `translateMailFresh`.
+1. The translation JSON routes and the background mail pass reach the translation component's `Texts` or
+   `MailFresh` (`assistant/inboxtranslate/inbox_translate.go`).
    Localize their model instructions with the owner's language while preserving the explicit translation target.
    The shared system template, batch and mail wrappers, and mail input are one unit. The batch parser checks
    `texts` cardinality and order, and the mail parser reads `subject` and `text`. Keep those keys and localize
@@ -311,7 +312,7 @@ localize Persona Link's client UI; they do not supply the language of model prom
 | `kb/digest.md` | Knowledge highlights in snapshots (`Engine.Prompt`) | `kb/items.go` |
 | `kb/readme.md` | Knowledge-directory README.md (for AI reading the directory) | `kb/store.go` |
 | `tools/tab_name.md` | Name a new Agent's herdr tab | `assistant/agents_start.go` |
-| `tools/translate*.md` | Translate short text / an email | `assistant/inbox_translate.go` |
+| `tools/translate*.md` | Translate short text / an email | `assistant/inboxtranslate/inbox_translate.go` |
 | `tools/json_only.md` | Sentence appended to system prompts for all JSON requests | `ai/ai.go` `JSONMax` |
 | `tools/json_schema.md`, `json_schema_retry.md` | An extension's `model.complete` with `json_schema`: its system prompt followed by the schema to answer in; the turn asking once more with what did not match (docs/extensions/extensions.md "Model calls") | `assistant/models/model_rpc.go` |
 | `subscriptions/pick.md`, `pick_input.md`, `map.md`, `map_input.md`, `retry.md` | Draft a source subscription's recipe (#2040): pick a read-only tool and its arguments from the tools alone, then map fields from a sample cut to 3 entries a list, 120 characters a string and 8 KB, with a note in the user's language; `retry` asks once more with a failed check's code and sentence. Structured calls on purpose `subscription.recipe` (`docs/extensions/subscriptions.md`, "Drafting with a model") | `subscriptions/generate.go` |
@@ -538,11 +539,11 @@ Goldens pin the text a prompt renders to, not what a model decides on it. The ju
 | Task done | `assistant/task_done.md`, `task_done_input.md` | `judgeTaskDoneWith` (`assistant/done.go`) | `inbox.judge` | `assistant/testdata/judge/task_done.json`: the verdicts that pass, plus the delivery state where it matters | `TestTaskDoneScenariosAreWellFormed`, `TestTaskDoneJudgeLive` |
 | Delegation | `agents/delegate.md`, `delegate_input.md` | `judgeDelegateWith` (`assistant/delegate.go`) | `agent.delegate` | `assistant/testdata/judge/delegate.json`: answer or ask, the options that pass when it answers, and options the hub refuses on its own (red-line words) | `TestDelegateScenariosAreWellFormed`, `TestDelegateJudgeLive` |
 | Triage | `agents/triage.md`, `triage_input.md` | `judgeTriageWith` (`assistant/agents_triage.go`) | `agent.triage` | `assistant/testdata/judge/triage.json`: done, unsure or blocked on the user / an agent / something external, plus the request, link or agent the card must carry | `TestTriageScenariosAreWellFormed`, `TestTriageJudgeLive` |
-| Urgent calls | `assistant/claude_md.md` (its 加急来电 section, while urgent calls are on), `mcp/assistant/urgent_call.md` | The main chat's choice to call `urgent_call`, then the manager's gates (`assistant/urgent_call_tool.go`) | The main chat's model | `assistant/testdata/judge/urgent_call.json`: call or not, the why and rule a call must give, the built-in rules and the owner's own (`urgent-call.md`) | `TestUrgentScenariosAreWellFormed`, `TestUrgentJudgeLive` |
+| Urgent calls | `assistant/claude_md.md` (its 加急来电 section, while urgent calls are on), `mcp/assistant/urgent_call.md` | The main chat's choice to call `urgent_call`, then the manager's gates (`assistant/urgentcall/urgent_call_tool.go`) | The main chat's model | `assistant/urgentcall/testdata/judge/urgent_call.json`: call or not, the why and rule a call must give, the built-in rules and the owner's own (`urgent-call.md`) | `TestUrgentScenariosAreWellFormed`, `TestUrgentJudgeLive` |
 
 - Every case is synthetic and public: no real conversation, person, project or message.
 - `Test…ScenariosAreWellFormed` runs with the other tests and needs no model. It checks that the cases are consistent with the hub: the values are ones the hub gives, and a model answering as a case expects leaves the hub with that result after its own rules (for example a done task held at a PR is undelivered, a red-line option is left to the user, a question the reply does not contain is dropped).
-- `Test…JudgeLive` asks a real model and prints one row per case (expected × got). It runs only with `PERSONA_LIVE_AI='{"base_url":"…","api_key_file":"…","model":"…"}' go test -run 'TaskDoneJudgeLive|DelegateJudgeLive|TriageJudgeLive|UrgentJudgeLive' -v ./internal/assistant`, never in CI. A case the model gets wrong fails.
+- `Test…JudgeLive` asks a real model and prints one row per case (expected × got). It runs only with `PERSONA_LIVE_AI='{"base_url":"…","api_key_file":"…","model":"…"}' go test -run 'TaskDoneJudgeLive|DelegateJudgeLive|TriageJudgeLive|UrgentJudgeLive' -v ./internal/assistant ./internal/assistant/urgentcall`, never in CI. A case the model gets wrong fails.
 - A case the hub is known to get wrong today carries `known` (why): the live check prints it as `KNOWN` and does not fail on it, so a run fails only on a regression. When a fix lands and the case passes, drop `known` in the same PR.
 
 When you change one of these prompts, the hub's rules after the model, or the model behind the purpose, run that judge's live check before and after, and put both tables in the PR. A real case a judge got wrong goes in as a new synthetic case, rewritten so it names no real person, project or message.

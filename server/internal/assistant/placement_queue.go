@@ -18,6 +18,7 @@ import (
 	"github.com/nwverse/persona/server/internal/assistant/autonomy"
 	"github.com/nwverse/persona/server/internal/assistant/launch/launchadapt"
 	"github.com/nwverse/persona/server/internal/assistant/models"
+	placementrank "github.com/nwverse/persona/server/internal/assistant/placement"
 	"github.com/nwverse/persona/server/internal/assistantwire"
 	"github.com/nwverse/persona/server/internal/i18n"
 	"github.com/nwverse/persona/server/internal/proto"
@@ -346,13 +347,13 @@ func placementCandidateViews(pl *placement, labelFn func(string) string) []admis
 	for i, c := range pl.Candidates {
 		hits := make([]admissionline.PlacementHitView, len(c.Hits))
 		for j, h := range c.Hits {
-			hits[j] = admissionline.PlacementHitView{Key: h.Key, Args: h.Args}
+			hits[j] = admissionline.NewPlacementHitView(h.Key, h.Args)
 		}
 		label := c.Machine
 		if labelFn != nil {
 			label = labelFn(c.Machine)
 		}
-		out[i] = admissionline.PlacementCandidateView{Machine: c.Machine, Label: label, Hits: hits}
+		out[i] = admissionline.NewPlacementCandidateView(c.Machine, label, hits)
 	}
 	return out
 }
@@ -696,10 +697,8 @@ func (s *Service) runPlacementFallback(ctx context.Context, p *TaskPlan, idx int
 	var failReason string
 	var assignErr error
 	if ok {
-		reason := "kernel fallback: lowest load"
-		if hubFallback {
-			reason = "kernel fallback: hub computer (no eligible non-hub computer online)"
-		}
+		pl.Headroom = s.machineHeadroom(alt.ID)
+		reason := placementrank.FormatAutoSelectionReason(s.lang(ctx), hubFallback, pl.Headroom)
 		if _, err := s.assignPendingPlacementWith(pctx, p.ID, p.Conversation, idx, pt, alt.ID, version, placementReasonFallback, reason, pl, hubFallback); err == nil {
 			return
 		} else {
