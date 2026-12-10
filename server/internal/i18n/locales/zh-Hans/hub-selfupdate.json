@@ -61,7 +61,7 @@
   "not_release_dev": "这台 Persona 服务器不能自己更新：开发版（{version}）",
   "why_docker": "Docker 里的 Persona 服务器由新镜像更新（docker compose pull && docker compose up -d）",
   "why_no_source": "未配置发布版更新源。在 hub.json 中设置 update.url，然后重启 Persona 服务器。",
-  "why_private_no_source": "Persona 服务器已启用私有网络模式。在 hub.json 中将 update.url 设为内部发布源的地址，然后重启 Persona 服务器。",
+  "why_private_no_source": "已启用私有网络模式。在 hub.json 中将 update.url 设为内部发布源的地址，然后重启 Persona 服务器。",
   "why_bad_source": "hub.json 里的 update.url 用不了：{error}",
   "why_dev": "开发版（{version}）",
   "err_no_binary": "这个版本没有 {platform} 的二进制",
