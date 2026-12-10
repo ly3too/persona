@@ -8058,7 +8058,9 @@ struct Composer: View, Equatable {
                                          #if canImport(PersonaAgentSwitch)
                                          showSwitchAgent = true
                                          #endif
-                                     } : nil)
+                                     } : nil,
+                                     // Read here, not in the menu: it is drawn apart and compared (#29052).
+                                     shown: .read(model, key: key, session: session))
                 } top: {
                     if assistantChrome { ComposerTopSlot(key: key) }
                 }
