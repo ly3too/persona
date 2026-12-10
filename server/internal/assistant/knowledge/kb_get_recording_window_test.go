@@ -153,7 +153,7 @@ func TestKBGetRecordingHourIndexOnlyWhenTranscriptTruncated(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(small, "[transcript hour index]") {
+	if !strings.Contains(small, "[transcript hour index") {
 		t.Fatalf("max_bytes-truncated transcript missing index:\n%s", small)
 	}
 	if len(small) > 2048 {

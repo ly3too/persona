@@ -167,7 +167,7 @@ func TestHourIndexGroupsSpeakersSegmentsAndBookmarks(t *testing.T) {
 	if strings.Index(index, "11:00-11:59") > strings.Index(index, "13:00-13:59") {
 		t.Fatalf("hours are not in recording order:\n%s", index)
 	}
-	if got := HourIndex(nil, rec, time.UTC, speakers); got != "" {
+	if got := HourIndex(nil, recordingwire.Recording{StartedAt: start}, time.UTC, speakers); got != "" {
 		t.Fatalf("empty transcript index = %q", got)
 	}
 }
