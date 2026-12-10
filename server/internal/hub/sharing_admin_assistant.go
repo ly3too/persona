@@ -76,11 +76,12 @@ func (h *Hub) adminOverviewManagers(ctx context.Context, issuer string, labelByS
 		}
 		out = append(out, row)
 	}
+	carrier := h.devicesOwner()
 	sort.Slice(out, func(i, j int) bool {
-		if out[i].ID == devicesOwner && out[j].ID != devicesOwner {
+		if out[i].ID == carrier && out[j].ID != carrier {
 			return true
 		}
-		if out[j].ID == devicesOwner && out[i].ID != devicesOwner {
+		if out[j].ID == carrier && out[i].ID != carrier {
 			return false
 		}
 		return out[i].ID < out[j].ID
@@ -240,8 +241,8 @@ func (h *Hub) adminAssistantShareRoutes(mux *http.ServeMux) {
 			mgrs := h.sharingCapableManagers()
 			if len(mgrs) == 1 {
 				mgrID = mgrs[0]
-			} else if slices.Contains(mgrs, devicesOwner) {
-				mgrID = devicesOwner
+			} else if carrier := h.devicesOwner(); slices.Contains(mgrs, carrier) {
+				mgrID = carrier
 			} else {
 				writeErrCode(w, http.StatusBadRequest, "invalid_request", i18n.Err("sharing.invalid_request"))
 				return
