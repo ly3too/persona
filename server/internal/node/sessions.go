@@ -536,7 +536,7 @@ func (n *Node) sessionListIn(ctx context.Context, refreshAgents bool, pass *code
 	// Runtimes (runtimes.go): listed as they say, appended straight into the list and dropped there when already seen.
 	from := len(out)
 	out = n.runtimes.appendSessions(out)
-	out = out[:from+len(n.boundQuietAgyAssistants(out[from:], now))] // filtered in place (agyassistants_bound.go)
+	out = out[:from+len(n.boundQuietAgyAssistantsIn(out[from:], now, pass))] // filtered in place (agyassistants_bound.go)
 	if pass != nil {
 		pass.runtimes = n.runtimes.codexThreads() // conversations that are Codex threads here: listed once (runtimecodex.go)
 	}
@@ -552,8 +552,8 @@ func (n *Node) sessionListIn(ctx context.Context, refreshAgents bool, pass *code
 		if seen[s.SessionID] {
 			continue
 		}
-		n.decorateState(s, false)
-		isAssistant := n.runtimeAssistant(s.SessionID)
+		st, _ := n.decorateState(s, false)
+		isAssistant := n.runtimeAssistantIn(s.SessionID, pass)
 		if isAssistant { // the assistant keeps its mode (assistant_runtime.go)
 			if m := n.assistantModeOf(s.SessionID); m != "" {
 				s.PermissionMode = m
@@ -607,6 +607,7 @@ func (n *Node) sessionListIn(ctx context.Context, refreshAgents bool, pass *code
 				}
 			}
 		}
+		n.runtimeRewindCaps(s, st, isAssistant, pass)
 		seen[s.SessionID] = true
 		if j != i {
 			out[j] = *s
@@ -657,7 +658,7 @@ func (n *Node) sessionListIn(ctx context.Context, refreshAgents bool, pass *code
 	out = append(out, n.ompOfflineRows(seen)...)
 	for i := from; i < len(out); i++ {
 		n.decorateIn(&out[i], pass)
-		n.markStopped(&out[i]) // read-only (stopped.go, #4754)
+		n.markStoppedIn(&out[i], pass) // read-only (stopped.go, #4754)
 	}
 	// Fileless compaction-done snapshots are the last-resort rows: the first-turn overflow heal removed the only
 	// JSONL and started no replacement process, so at settle time no real source has a row for the id and the
@@ -722,6 +723,9 @@ func (n *Node) sessionListIn(ctx context.Context, refreshAgents bool, pass *code
 				fillCurrentGitPlace(s, n.currentCwdForRow(s, a, pass)) // where the agent works now (#26986)
 			}
 			s.CanFork = n.forkableIn(*s, pass) // "Branch to New Chat" (fork.go)
+			if !s.CanFork && s.SourceKind == proto.SourceRuntime {
+				clearForkCap(s)
+			}
 			n.claudeTakeoverRow(s)
 		}
 		if j != i {
@@ -739,7 +743,7 @@ func (n *Node) sessionListIn(ctx context.Context, refreshAgents bool, pass *code
 	out = out[:j]
 	n.nameAgyAliases(out, agyConversations) // the ids an agy conversation went by, on the row listing it (agyaliases.go)
 	n.markAgyStopped(out, agyRuntimeIDs)    // and one the user closed, stopped by them (agystopped.go)
-	n.markAgyExited(out)                    // and one whose agy CLI exited outside Persona, offline (agyexited.go)
+	n.markAgyExitedIn(out, pass)            // and one whose agy CLI exited outside Persona, offline (agyexited.go)
 	// The desktop app's sessions once each: a transcript one went on from folds into its current row (#14394).
 	if folds := n.offlineFolds(); len(folds.earlier) > 0 {
 		if out = foldDesktopEarlier(out, folds, n.alwaysListed()); len(out) == 0 {
@@ -787,6 +791,7 @@ func settleDownstreamArchived(s *proto.Session) {
 	s.Archived = true
 	s.Asks, s.AsksRead = "", true
 	s.CanFork = false
+	clearForkCap(s)
 }
 
 // sortNewestFirst sorts list by UpdatedAt, newest first, rows that tie in the order they came (a stable sort): it sorts

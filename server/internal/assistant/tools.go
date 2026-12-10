@@ -26,7 +26,6 @@ import (
 	"github.com/nwverse/persona/server/internal/assistant/ownerwords/source"
 	"github.com/nwverse/persona/server/internal/assistant/pushgrade"
 	"github.com/nwverse/persona/server/internal/assistant/schedule"
-	"github.com/nwverse/persona/server/internal/assistant/settings"
 	"github.com/nwverse/persona/server/internal/assistant/views"
 	"github.com/nwverse/persona/server/internal/assistantwire"
 	"github.com/nwverse/persona/server/internal/compat"
@@ -74,9 +73,6 @@ var toolNames = []string{"resource_status", "ask_user", "ask_user_withdraw", "no
 // Tools are the assistant's tools (assistant.tools).
 func (s *Service) Tools(ctx context.Context) []proto.Tool {
 	tools := toolsNamed(toolNames)
-	if s.SettingsV2Enabled(ctx) {
-		settings.DescribeFilteredTool(tools, s.toolLanguage(ctx))
-	}
 	// The knowledge-history module's four kb_history_* tools are declared in its module.json mcp_tools and listed
 	// through its provider seam (knowledgeuihost.Tools, knowledge_ui.go): static per build and switch, so discovery
 	// before the layer is built lists them exactly as the switch says.
@@ -88,7 +84,7 @@ func (s *Service) Tools(ctx context.Context) []proto.Tool {
 	}
 	tools = append(tools, toolsNamed([]string{"todo_split", "todo_merge", "todo_external_run"})...)
 	tools = append(tools, toolsNamed(toolfold.TaskKernelToolNames)...)
-	if s.urgentOn(ctx) {
+	if s.urgentcall().On(ctx) {
 		tools = append(tools, toolsNamed([]string{"urgent_call"})...)
 	}
 	tools = append(tools, s.moduleTools(ctx)...)
@@ -220,7 +216,7 @@ func (s *Service) runTool(ctx context.Context, machine, self, name string, args 
 	case "decision_record", "decisions_query":
 		return s.toolEntries(ctx, machine, self, name, args)
 	case "rulebook_read":
-		return s.toolRulebookRead(ctx, machine, self, args, time.Now()) // rulebook_tool.go
+		return s.rulebooks().ToolRead(ctx, machine, self, args, time.Now()) // rulebooks/rulebook_tool.go
 	case spaceStateTool: // a space track's conversations only (track_space_md.go)
 		return s.toolSpaceStateUpdate(ctx, machine, self, args)
 	case "health_intake", "health_strength":
@@ -445,11 +441,11 @@ func (s *Service) runTool(ctx context.Context, machine, self, name string, args 
 		})
 		return pushgrade.AnswerText(s.lang(ctx), res, copied), nil
 	case "urgent_call":
-		return s.toolUrgentCall(ctx, machine, self, args) // urgent_call_tool.go
+		return s.urgentcall().Tool(ctx, machine, self, args) // urgentcall/urgent_call_tool.go
 	case "conversations_list":
 		return s.toolConversationsList(ctx, self, args)
 	case "conversations_switch":
-		return s.toolConversationsSwitch(ctx, machine, self, args)
+		return s.convswitch().Tool(ctx, machine, self, args)
 	case "conversation_read":
 		return s.toolConversationRead(ctx, self, args)
 	case expandEventTool:
@@ -1032,9 +1028,9 @@ func (s *Service) runTool(ctx context.Context, machine, self, name string, args 
 	case "agent_archive", "agent_unarchive":
 		return s.toolAgentArchive(ctx, machine, self, args, name == "agent_archive") // agent_archive_tools.go
 	case "agent_autoname":
-		return s.toolAgentAutoname(ctx, machine, self, args) // agent_naming_tool.go
+		return s.agentNaming().ToolAutoname(ctx, machine, self, args) // agentnaming/agent_naming_tool.go
 	case "agent_autoname_receipt":
-		return s.toolAgentAutonameReceipt(ctx, machine, self, args) // agent_naming_receipt.go
+		return s.agentNaming().ToolAutonameReceipt(ctx, machine, self, args) // agentnaming/agent_naming_receipt.go
 	case "agent_start":
 		wait, waitErr := agentwait.WaitDuration(args)
 		if waitErr != nil {
@@ -2023,6 +2019,9 @@ func (s *Service) Action(ctx context.Context, a Action) (ActionResult, error) {
 		return ActionResult{}, errInvalidEditedAnswer
 	}
 	if err := validateSenderSelection(q.ix, r); err != nil {
+		return ActionResult{}, err
+	}
+	if err := outboundvoice.ValidateVoiceGateResolution(q.ix, r, q.sourceFacts); err != nil {
 		return ActionResult{}, err
 	}
 	r = honest(q.ix, r)

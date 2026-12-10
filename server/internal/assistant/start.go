@@ -94,7 +94,7 @@ func (s *Service) assistantPrompt(ctx context.Context, here string, larkCLI bool
 	hello := s.hello(ctx)
 	d := prompts.AssistantClaudeMD{ModelLed: settings.modelLedOn(), Autonomous: settings.autonomousOn(), Owner: strings.TrimSpace(hello.Owner), Notes: s.notes(ctx), ExtraDirs: s.knowledge.ExtraDirs(ctx),
 		KnowledgeDir: s.knowledge.Dir(), LarkCLI: larkCLI, Language: answerLanguage(hello.Locale), VisualAnswersDensity: assistantsettings.VisualAnswersDensityMode(settings.VisualAnswersDensity),
-		BackgroundSupervisor: s.backgroundOn(settings), UrgentCall: s.urgentPrompt(ctx),
+		BackgroundSupervisor: s.backgroundOn(settings), UrgentCall: s.urgentcall().Prompt(ctx),
 		CollaborationRoles: settings.collaborationRolesOn(),
 		PromptRuntimeSlim:  autonomy.BoolSetting(settings.OrchestrationPolicy, "assistant.prompt_runtime_slim", settings.PromptRuntimeSlim)}
 	for _, tool := range s.phoneTools(ctx) {
@@ -256,7 +256,7 @@ func (s *Service) prepareSpaceIf(ctx context.Context, machine, space string, onl
 	}
 	node, _ := s.device(ctx, machine)
 	given := preparedState{md: md, skills: digests, nodeVersion: node.Version, workGuide: onDemand != "", workGuideFeatures: workGuideFeatures,
-		viewsGuide: viewsGuide != "", settingsV2: s.SettingsV2Enabled(ctx), deny: string(denyKey),
+		viewsGuide: viewsGuide != "", deny: string(denyKey),
 		trackKind: kind, categories: strings.Join(prepCats, ","), categoriesKnown: floorKnown}
 	// A track's instructions end with its SPACE.md, which the node reads (and the user edits there): the node is asked
 	// every time, and what it read is compared after (space_md_digest).
@@ -269,9 +269,8 @@ func (s *Service) prepareSpaceIf(ctx context.Context, machine, space string, onl
 		}
 	}
 	params := map[string]any{"dir": dir, "claude_md": md,
-		"connectors": conns.Connectors, "clis": conns.CLIs, "plugin_skills": plugins.Skills, "deny_dirs": deny}
-	if given.settingsV2 {
-		params["settings_v2"] = true
+		"connectors": conns.Connectors, "clis": conns.CLIs, "plugin_skills": plugins.Skills, "deny_dirs": deny,
+		"settings_v2": true, // Older nodes need this flag to install the settings skill.
 	}
 	// Older nodes read only claude_md, so they retain every complete instruction. New nodes select each compact
 	// guide only after its managed skill is ready; views_guide_md is the final form when all requested guides are ready.
@@ -342,7 +341,7 @@ type preparedState struct {
 	md, skills, deny, nodeVersion string
 	workGuide                     bool
 	workGuideFeatures             nodeproto.WorkGuideFeatures
-	viewsGuide, settingsV2        bool
+	viewsGuide                    bool
 	trackKind                     string
 	categories                    string
 	categoriesKnown               bool
@@ -2118,7 +2117,7 @@ func (s *Service) Rename(ctx context.Context, p RenameParams) (json.RawMessage, 
 		return nil, badRequest(errRenameMain, s.lang(ctx)) // the apps show the persona there (#1313)
 	}
 	if c, found := s.session(ctx, p.MachineID, p.SessionID); found && !c.Assistant {
-		return s.renameAgent(ctx, p, c)
+		return s.agentNaming().Rename(ctx, p, c)
 	}
 	directionTitle := strings.TrimSpace(title) != "" && p.Extension == "" &&
 		p.MachineID == s.settings(ctx).MachineID && s.isLeader(ctx, p.SessionID)

@@ -2071,6 +2071,7 @@ private struct AgentsList: View {
                     }
                     if canCap {
                         AgentHighlightsShowMoreRow(expanded: highlightsFocusedExpanded, hiddenCount: preview.hiddenCount,
+                                                   total: preview.items.count + preview.hiddenCount,
                                                    compact: compact, floating: floating) {
                             withAnimation(Theme.Motion.standard) { highlightsFocusedExpanded.toggle() }
                         }
@@ -4492,6 +4493,7 @@ nonisolated struct AgentsListShown: Encodable, Equatable {
             x.permissionMode = nil
             x.effort = nil
             x.model = nil
+            x.requestedModel = nil
             x.seenAt = nil
             if !searching { x.lastText = nil; x.asks = nil } // an Awaiting Reply row's question: only rows show it
             x.updatedAt = nil

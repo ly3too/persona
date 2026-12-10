@@ -48,7 +48,7 @@ func (s *Service) Run(ctx context.Context) {
 	go s.nudgeLoop(ctx)                    // the Lark bot's cards left unanswered (the lark module's nudge.go)
 	go s.sourceReportLoop(ctx)             // the reports back to where a todo was asked (todo_source.go)
 	s.startTodoReminders(ctx)              // the shared reminder loop (todo_plan.go)
-	go s.urgentLoop(ctx)                   // urgent calls' retries and reminders (urgent_call_loop.go)
+	go s.urgentcall().Loop(ctx)            // urgent calls' retries and reminders (urgentcall/urgent_call_loop.go)
 	go s.attentionLoop(ctx)                // the attention mode's end (attention.go)
 	go s.channelLoop(ctx)                  // the channels' runs that lost their watcher (channels.go)
 	go s.memoryDreamLoop(ctx)              // consolidating assistant memory, off by default
@@ -57,7 +57,7 @@ func (s *Service) Run(ctx context.Context) {
 	go s.memoryMergeLoop(ctx)              // telling the user what the node merged into the one memory (memory_merge.go)
 	go s.viewsComp().ViewActionLoop(ctx)   // durable card reply outbox
 	go s.viewsComp().PagesLoop(ctx)        // the taps on pages and the pages' upkeep (views/pages_actions.go)
-	go s.rulebookViewLoop(ctx)             // the managed rulebooks' copies on computers (rulebook_materialize.go)
+	go s.rulebooks().ViewLoop(ctx)         // the managed rulebooks' copies on computers (rulebooks/rulebook_materialize.go)
 	go s.acceptLoop(ctx)                   // "Please verify" cards that did not go out, and reminders each morning (acceptance.go)
 	go s.admissionQueueLoop(ctx)           // plan tasks the admission gate parked: timed retries until they start or time out (task_queue.go)
 	go s.placementFallbackLoop(ctx)        // plan tasks waiting for automatic machine placement (placement_queue.go)

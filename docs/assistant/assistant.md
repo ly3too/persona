@@ -282,7 +282,7 @@ All assistant business logic lives in `server/internal/assistant`, which doesn't
 Inbox (moved from hub 2026-11-04: items and states, triage, event synthesis, muting, AI twin, item translation and generic translation API, all `/api/v1/inbox…` and `/api/v1/translate*` routes; hub handles only sources, `docs/assistant/inbox.md` ("Ownership: the manager owns the Inbox")),
 and knowledge base (moved from hub 2026-11-04: engine, loops, files in the data directory and index tables, `kb_*`, all `/api/v1/kb…` routes; hub handles only sources, `docs/assistant/knowledge.md` ("Who owns what")).
 
-**The assistant accesses hub through one interface**, `assistant.Hub` (`assistant/hub.go`), implemented by bus client `assistant.BusHub` (`assistant/bus.go`). Every method corresponds to a bus method:
+**The assistant accesses hub through one interface**, `assistant.Hub` (`ports.Hub` in `assistant/ports/ports.go`, which `assistant/hub.go` aliases), implemented by bus client `assistant.BusHub` (`assistant/bus.go`). Every method corresponds to a bus method:
 
 | Method | Parameters → result | How hub answers (`assistantLink` in `hub/assistant_link.go`) |
 | --- | --- | --- |
@@ -348,7 +348,7 @@ Codex keeps its normal launcher configuration and Claude keeps its existing disp
 matching manager and full role; Agent-initiated changes require owner confirmation. Details and rollback:
 `docs/assistant/todos.md`.
 
-It also exposes a three-tier `orchestration_policy` (`guided` conservative default, `model_led` balanced, and opt-in `autonomous` full autonomy), available as a three-segment control in Web Settings (Settings v2 Automation and legacy Settings › Assistant) and Android Settings (Glass, Brief, and Board styles) and as a menu on the iOS Agent Follow-Up page, and is readable via `persona_settings` as `assistant.orchestration_policy`. `guided` preserves existing step-by-step workflow instructions and strict ceremony checks unchanged. `model_led` keeps every safety, approval, ownership, delivery-gate, and anti-runaway guardrail intact while replacing tactical supervision scripts with concise principles, turning non-safety plan/review ceremony refusals into structured advisories, surfacing open unstarted backlog and direction capacity on task closeout, and attaching a bounded read-only `<persona-work-queue>` block to scheduled rounds. `autonomous` is a pure opt-in tier that inherits Model-Led orchestration semantics and requires explicit owner confirmation (`confirm_autonomous: true` on authenticated full-role `PUT`/`PATCH /api/v1/assistant` with an explicit matching manager, returning HTTP `400` with code `autonomous_confirmation_required` when omitted or false). No AI or MCP tool — including `persona_settings` (single or batch) and an assistant already in `autonomous` mode — can escalate `orchestration_policy` to `autonomous`. Stepping down to `model_led` or `guided` succeeds immediately without confirmation, and `assistant.model_led_bundle` remains scoped to the balanced `model_led` tier (never escalating to `autonomous`). Details: `docs/assistant/todos.md`.
+It also exposes a three-tier `orchestration_policy` (`guided` conservative default, `model_led` balanced, and opt-in `autonomous` full autonomy), available as a three-segment control in Web Settings › Automation and Android Settings (Glass, Brief, and Board styles) and as a menu on the iOS Agent Follow-Up page, and is readable via `persona_settings` as `assistant.orchestration_policy`. `guided` preserves existing step-by-step workflow instructions and strict ceremony checks unchanged. `model_led` keeps every safety, approval, ownership, delivery-gate, and anti-runaway guardrail intact while replacing tactical supervision scripts with concise principles, turning non-safety plan/review ceremony refusals into structured advisories, surfacing open unstarted backlog and direction capacity on task closeout, and attaching a bounded read-only `<persona-work-queue>` block to scheduled rounds. `autonomous` is a pure opt-in tier that inherits Model-Led orchestration semantics and requires explicit owner confirmation (`confirm_autonomous: true` on authenticated full-role `PUT`/`PATCH /api/v1/assistant` with an explicit matching manager, returning HTTP `400` with code `autonomous_confirmation_required` when omitted or false). No AI or MCP tool — including `persona_settings` (single or batch) and an assistant already in `autonomous` mode — can escalate `orchestration_policy` to `autonomous`. Stepping down to `model_led` or `guided` succeeds immediately without confirmation, and `assistant.model_led_bundle` remains scoped to the balanced `model_led` tier (never escalating to `autonomous`). Details: `docs/assistant/todos.md`.
 
 To change the default, name the target explicitly with `X-Persona-Manager: <manager id>` or `?manager=<manager id>`, including the built-in `assistant`. Capture that id when opening the settings and use it for every read and save; do not read a later global page selection. Conflicting header and query targets, an omitted target, an unknown target, an invalid mode, an empty string or `null` are refused without saving mixed fields. Omitting the field preserves it; sending `default` restores ordinary approval mode. Existing role checks apply. Web and Android assistant/model configuration pages show the selected assistant and keep requests and responses scoped to it. Native runtime policy remains subject to node version and managed restrictions; a saved preference alone does not prove the next turn accepted it.
 
@@ -607,21 +607,20 @@ Assistant-owned cards that can prepare their operation also offer **Have a quest
 
 ## Setting cards
 
-The Settings v2 Labs preference is on by default. When enabled, chats that support tool discovery load
-`persona_settings` when needed. The tool's `list` action accepts optional `category` and `query` strings and
-returns up to 24 concise entries within 8 KiB. Category names come from each owner's catalog and default to the
+Chats that support tool discovery load `persona_settings` when needed. The tool's `list` action accepts optional
+`category` and `query` strings and returns up to 24 concise entries within 8 KiB.
+Category names come from each owner's catalog and default to the
 setting key's namespace. Search matches words against keys, categories, titles, and descriptions.
 
 The assistant's settings component reads the manager and extension catalogs locally and requests the hub's own
 entries through `settings.list_filtered`. Each owner filters its own metadata before returning summaries.
-A disconnected or older hub can leave its catalog unavailable while the other entries remain usable. With Labs off,
-the tool uses the original `settings.list` route and full descriptions. Setting changes continue to use the
-existing owner and its approval flow.
+A disconnected or older hub can leave its catalog unavailable while the other entries remain usable. The hub
+keeps the original `settings.list` route for older Managers. Setting changes use the existing owner and its approval flow.
 
-The same Labs preference controls the built-in `persona-settings` skill in each prepared Assistant workspace.
-The short tool description points to the skill, whose index opens the reference for the user's request. The node
-installs one managed copy and links it into the second native skill root. Turning off Settings v2 removes both on the
-next workspace sync.
+The Manager includes the built-in `persona-settings` skill in each prepared Assistant workspace. The short tool
+description points to the skill, whose index opens the reference for the user's request. The node installs one managed
+copy and links it into the second native skill root. The [Settings v2 graduation contract](../protocol/rolling-upgrade-compatibility.md#settings-v2-graduation)
+covers workspace preparation with older peers.
 
 A `persona_settings` change of one of the assistant's own settings (set, add, remove) is a card on the phone. Under the
 change itself (before → after) the card's text says which setting it is (title and key), why the assistant asks and the
@@ -1684,6 +1683,16 @@ Before a turn is allowed to finish, node's bounded transient recovery may keep i
 `watchScheduledRun` now follows the final turn, reads final text, records API errors as failed, pushes "Scheduled task failed: …", and retries after 3 minutes once
 (`Retried`, no further push on repeat failure). Retry uses the task **then** in the table, not the startup copy (before #2313, users followed failure push and disabled / deleted it,
 yet it silently reran the old prompt 3 minutes later): deleted tasks don't retry, disabled repeating tasks don't retry, once follow-ups disabled on due still retry, edited prompts use new text.
+
+**Repeated empty answers (#26235).** A run whose turn ends with an empty model answer (no reply and no tool call, a turn the hub marks
+`no_output`, or `model.run: empty answer`) still gets the retry above, but it also adds to the task's empty-answer streak, which is saved
+with the task (`empty_answer_fails`, `empty_answer_until`, `empty_answer_input`) and so survives a hub restart and a new run generation.
+Each empty answer in a row holds the scheduler back exponentially (5, 10, 20 minutes, the same steps as the deterministic
+configuration/auth backoff, whose `deterministic_fails` it leaves alone). After three in a row the task stops running on its own: no
+scheduled run, no automatic retry (a once follow-up that was switched off when it became due included), no next run in the views, and
+its last error says it paused and why, in the one failure notice. Only a real success, **Run now**, switching it back on, or a change of
+what it runs (its prompt, model, effort, permissions, computer or conversation) clears the streak; scheduler ticks and automatic attempts
+never do. Route health (the purpose circuit) is counted separately and still applies.
 
 **One failure notice per error (#17289).** A repeating task's consecutive failures are kept in history exactly as before, but the generic failure push is coalesced by a normalized error fingerprint. Volatile request IDs, timestamps, long numeric or hexadecimal IDs, durations, case and whitespace do not make a new error; model IDs and meaningful status codes do. The first failure alerts only after its supervisor relay is durably kept or the hub accepts the push. Later failures with the same fingerprint are recorded without another push while that alert was covered; a changed fingerprint alerts again with the previous fingerprint's run count and the total consecutive count; the first genuinely completed success after an alerted sequence sends one recovery notice with the total. Outcomes settle by run start, so an out-of-order watcher cannot duplicate an alert or announce a recovery before an earlier run ended; a watcher that reaches the existing 30-minute bound is abandoned and is not a success. The counters and pending deliveries live in the optional `assistant.failure_notices` setting, separate from `assistant.runs`; a storage failure or crash prefers another delivery over silence, so it can duplicate a notice. A 10-second sweeper retries definite delivery failures and owed recoveries with capped exponential backoff, one attempt per sweep and at most eight attempts, even when no later run happens. One-off follow-ups, manual runs, unknown delivery, page routines and Facts/Report briefings keep their existing paths; busy and readiness skips are not failures and do not end a sequence.
 

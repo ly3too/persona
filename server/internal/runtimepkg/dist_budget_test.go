@@ -434,7 +434,26 @@ func TestDistBudget(t *testing.T) {
 	// at 896a445482); deferring local Antigravity rewind state teardown until RevertToCascadeStep
 	// succeeds (`integrations/antigravity/lib/runtime.js`, #27879) adds 8 B packed (496,545 B ->
 	// 496,553 B).
-	const budget = 496_553
+	// Marking Antigravity CLI listHistory incomplete on summary DB failure and filtering deleted
+	// persona-check probes, unowned internal stubs, and unowned print-mode one-shots
+	// (`integrations/antigravity/lib/runtime.js`, #27965) adds 125 B packed (496,553 B -> 496,678 B).
+	// Syncing active turn steer options on mid-turn session.modes updates
+	// (`integrations/antigravity/lib/runtime.js`, #27990) adds 181 B packed (496,678 B -> 496,859 B).
+	// Advertising fork: false for Antigravity Guest and Inbox sessions
+	// (`integrations/antigravity/lib/runtime.js`, #28011) adds 3 B packed (496,859 B -> 496,862 B).
+	// Honoring follow-up send model/effort overrides, canonicalizing mixed-case UUIDs in listSessions,
+	// and clearing archive caches/waiting asks (`integrations/antigravity/lib/desktop.js`, #28020)
+	// adds 381 B packed (496,862 B -> 497,243 B).
+	// Canonicalizing mixed-case hub conversation IDs across Desktop start/listHistory/rename/unarchive
+	// and GetConversation exclusion probes (`integrations/antigravity/lib/desktop.js`, #28049)
+	// adds 47 B packed (497,243 B -> 497,290 B).
+	// Preserving Desktop hub cascadeId casing across send/interrupt/waiting/resolveCall, persisting
+	// initial send model overrides, and canonicalizing disk brain IDs in listHistory
+	// (`integrations/antigravity/lib/desktop.js`, #28090) adds 305 B packed (497,290 B -> 497,595 B).
+	// Aborting active cold-start gate flights on reset(), guarding omitted signal, and clearing cached
+	// printMode on summary DB reopen/invalidate (`integrations/antigravity/src/{start-gate,summary-db}.ts`, #28202)
+	// adds 23 B packed (497,595 B -> 497,618 B).
+	const budget = 497_618
 	_, out := generateIntegrations(t)
 	entries, err := os.ReadDir(out)
 	if err != nil {

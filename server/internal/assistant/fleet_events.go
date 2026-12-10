@@ -45,7 +45,7 @@ func (s *Service) nodeEvent(machine, event string, params json.RawMessage) bool 
 	}
 	if event == "session.items" {
 		// Raw runtime items invalidate an existing review before followedItems filters them for other consumers.
-		s.conversationTopicsItems(machine, params)
+		s.topics().ItemsChanged(machine, params)
 	}
 	if !s.fleetOn() {
 		return true
@@ -435,7 +435,7 @@ func (s *Service) nodeRequest(ctx context.Context, machine, method string, param
 		if s.ext == nil {
 			return nil, true, errors.New("lark.sent: no extensions, there is no ledger")
 		}
-		out, err := s.ext.RecordNodeSent(ctx, machine, params)
+		out, err := s.ext.RecordNodeSent(nodeSentCtx(s, ctx, machine, params), machine, params)
 		return out, true, err
 	case proto.MethodGateRelay: // a relayed command gate's call, for the extension's socket here (#12904)
 		r, ok := s.ext.(interface {
