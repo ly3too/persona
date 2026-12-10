@@ -25,6 +25,7 @@ import (
 	"github.com/nwverse/persona/server/internal/assistant/models"
 	"github.com/nwverse/persona/server/internal/assistant/readiness"
 	"github.com/nwverse/persona/server/internal/assistant/repositorystore"
+	"github.com/nwverse/persona/server/internal/assistant/tonecards"
 	"github.com/nwverse/persona/server/internal/assistantwire"
 	"github.com/nwverse/persona/server/internal/conversationlog"
 	"github.com/nwverse/persona/server/internal/db"
@@ -2741,4 +2742,33 @@ const conversationSwitchReady = convswitch.Ready
 // conversationSwitchSummary is what the owner confirms for items (convswitch.SwitchSummary).
 func conversationSwitchSummary(items []convswitch.ConversationSwitchItem, a conversationsSwitchArgs) string {
 	return convswitch.SwitchSummary(items, convswitch.ConversationsSwitchArgs(a))
+}
+
+// toneTestHost is a tone cards Host and store over one fixed set, for the tone card tests: only what resolving a place
+// reads.
+type toneTestHost struct {
+	tonecards.Host
+	tonecards.Sets
+	set assistantwire.ToneSet
+}
+
+func (h toneTestHost) Store() tonecards.Sets                                  { return h }
+func (h toneTestHost) Now() time.Time                                         { return time.Now() }
+func (h toneTestHost) Owner(context.Context) string                           { return "" }
+func (h toneTestHost) AssistantName(context.Context) string                   { return "" }
+func (h toneTestHost) Lang(context.Context) assistantwire.ToneLang            { return assistantwire.ToneLangEN }
+func (h toneTestHost) Current(context.Context) (assistantwire.ToneSet, error) { return h.set, nil }
+
+// The sentinel cards: one bound to the owner audience, one to the public professional setting.
+const ownerSentinel, outwardSentinel = "TONE-SENTINEL-owner-7f3a", "TONE-SENTINEL-outward-7f3a"
+
+func storeToneSentinels(s *Service) {
+	card := func(id, rules string) assistantwire.ToneCard {
+		return assistantwire.ToneCard{ID: assistantwire.ToneCardID(id), Version: 1, Name: id, Rules: rules, Source: assistantwire.ToneCardSourceHandWritten}
+	}
+	s.rulebooksComponent.tone.Store(tonecards.New(toneTestHost{set: assistantwire.ToneSet{Revision: 1,
+		Cards: []assistantwire.ToneCard{card("tc_00000000000000b1", ownerSentinel), card("tc_00000000000000b2", outwardSentinel)},
+		Bindings: []assistantwire.ToneBinding{{Audience: assistantwire.ToneAudienceOwner, Card: "tc_00000000000000b1"},
+			{Setting: assistantwire.ToneSettingPublicProfessional, Card: "tc_00000000000000b2"}}}}))
+	s.ownerstyle().SetTone(s.tonecards().Resolve) // the owner style chain resolves with these, made before or after
 }

@@ -359,7 +359,7 @@ func TestMessageSendExternalPluginEditMentionsPruningAndSettlement(t *testing.T)
 			t.Fatalf("audit rows = %d, want 1", len(st.audit))
 		}
 		row := st.audit[0]
-		if row.Connector != "plugone" || row.Action != "outbound_send" || row.MessageRef != "om_plug_777" {
+		if row.Connector != "plugone" || row.Action != "outbound_send" || row.MessageRef != "om_plug_777" || row.ToneCard != "" { // its prompt carried no card
 			t.Fatalf("settled audit row = %+v", row)
 		}
 		var target map[string]string

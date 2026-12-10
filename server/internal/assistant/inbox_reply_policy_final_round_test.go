@@ -26,6 +26,7 @@ func TestInboxReplyPolicyCheckedMirrorHonorsExpectedMailTargetLegacySchema(t *te
 			h.Service.inbox.mu.Lock()
 			it.Source, it.Account, it.Lark = "mail", "synthetic-account", nil
 			it.Mail = &InboxMail{AccountID: "synthetic-account", Mailbox: "INBOX", UIDs: []uint32{1}, Thread: "synthetic-thread"}
+			it.Agent.ToneCard.ID, it.Agent.ToneCard.Version = "tc_00000000000000f6", 2 // the card the twin's first message carried
 			h.Service.inbox.mu.Unlock()
 			h.setConfig(func(c *assistantwire.InboxConfig) {
 				c.ReplyPolicy = legacyReplyPolicyTestConfig()
@@ -60,8 +61,11 @@ func TestInboxReplyPolicyCheckedMirrorHonorsExpectedMailTargetLegacySchema(t *te
 				uid, version = &g.MailTarget.UID, &g.MailTarget.Version
 			}
 			_, err := h.Service.replyInboxChecked(t.Context(), it.ID, text, "synthetic-checked-"+mode, false, uid, version)
-			if mode == "matching" { // a confirmed draft tells the hub's ledger who wrote it (#28305)
-				if err != nil || len(mail.sent) != 1 || mail.sent[0]["uid"] != float64(2) || func() any { d, _ := mail.sent[0]["draft"].(map[string]any); return d["authored"] }() != "model" {
+			if mode == "matching" { // a confirmed draft tells the hub's ledger who wrote it (#28305) and with which card (#28985)
+				if err != nil || len(mail.sent) != 1 || mail.sent[0]["uid"] != float64(2) || !func() bool {
+					d, _ := mail.sent[0]["draft"].(map[string]any)
+					return d["authored"] == "model" && d["tone_card"] == "tc_00000000000000f6" && d["tone_card_version"] == 2.0
+				}() {
 					t.Fatalf("matching checked mirror reply failed: err=%v sends=%+v", err, mail.sent)
 				}
 				return

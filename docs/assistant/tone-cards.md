@@ -317,6 +317,29 @@ shares the owner's account domain and that domain is not a public mail provider,
 guessed internal). An unknown reach derives `public_professional`, so in the core only internal mail reaches the
 `familiar` and `large_group` settings; a channel extension that knows a chat's reach passes it to `style.resolve`.
 
+## In the sent-as-user ledger
+
+A message Persona writes and sends from the owner's account names, in its sent-as-user row, the card that was in the
+prompt when the text was written: `tone_card` and `tone_card_version` (`docs/extensions/connectors.md`, "Sent as the
+user"). The card is carried from where the prompt is built to where the send is recorded, and never resolved again at
+send time: a binding changed in between does not change what the text was written with. No card in the prompt leaves
+both empty, and a send as the bot never keeps one.
+
+| Path | The card it records |
+| --- | --- |
+| `message_send` from a conversation (the main chat, a direction, a side chat, an as-owner conversation) | The conversation's own card as the manager last put it in its prompt: its `style_instructions` slot, or the live snapshot section where the owner reads it (`tonecards.Spoken`, noted by `SessionBlock` and, for the AI twin, at its start). A push card is never one. The approval card keeps it in its durable state until the owner answers |
+| The AI twin's reply suggestion | The card its first message carried (`InboxAgent.ToneCard`, persisted with the item); a suggestion from a conversation the item was handed to takes that conversation's card |
+| An on-demand draft (`POST /draft`) | The card its model call carried: on the suggestion it becomes, or beside the draft handed to the composer (`InboxItem.HandedCards`, by a digest of the draft's text) |
+| Sending one of those | The suggestion's or handed draft's card, with the default sender (`InboxDraftSent`) or a chosen one (`outboundApproval.ToneCard`); a task's message card carries its suggestion's card while it is still the same text |
+| A tone adaptation's text, sent as it came back | The card the adaptation carried (`ownerstyle` remembers each adaptation's text for a day); an adaptation the owner edits keeps its draft's card |
+| A public mention's answer | The card in the mention's message, kept on the turn (`channel.Run.ToneCard`) and passed with each piece (`channels.send` `tone_card`, which the hub keeps and never passes to the program) |
+
+What is kept in memory (`tonecards.Spoken`, the adaptations) is lost when the manager restarts: until a conversation's
+next message gives it its card again, a send it writes records none. A voice call writes no ledger row from its own
+words: an outward message it asks for is written by the bound conversation, so it records that conversation's card.
+Gated connector writes and a node's Lark writes (`recordSent`, `lark.sent`) are written where the conversation's
+prompt is not known, so they record none.
+
 ## When a change takes effect
 
 The manager's tone-card component (`server/internal/assistant/tonecards`) keeps the current set cached, its bindings

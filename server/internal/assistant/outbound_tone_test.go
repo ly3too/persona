@@ -787,3 +787,31 @@ func TestOutboundToneAdaptShortCleanNoOpFastPath(t *testing.T) {
 		}
 	}
 }
+
+// A send of a tone adaptation's text as it came back names the card the adaptation wrote it with, not the card of the
+// conversation that wrote the draft (#28985); the adaptation's model resolves its card at the tone_adapt surface.
+func TestToneAdaptedSendNamesTheAdaptationsCard(t *testing.T) {
+	h, st, _, _ := outboundTestHub(t)
+	draft, adapted := "Persona can review the release plan for next week and share what it thinks about the rollout order before the Friday meeting.",
+		"I can review the release plan for next week and share what I think about the rollout order before the Friday meeting."
+	if err := st.PutSetting(context.Background(), outboundIdentityKey, "user"); err != nil {
+		t.Fatal(err)
+	}
+	h.Service.tonecards().Spoke("s1", proto.ToneCardRef{ID: "tc_00000000000000e1", Version: 2})
+	h.Service.ownerstyle().SetTone(func(context.Context, assistantwire.TonePlace) assistantwire.ToneResolution {
+		return assistantwire.ToneResolution{Card: &assistantwire.ToneCard{ID: "tc_00000000000000e3", Version: 4}, Block: `<tone-card name="mine">short</tone-card>`}
+	})
+	h.Service.ownerstyle().UseToneModel(&fakeToneModel{fn: func(context.Context, ai.Request) (ai.Reply, error) { return ai.Reply{Text: adapted}, nil }})
+	card, done := startMessageSendCard(t, h.Service, "server", "s1", `{"channel":"larkcli","target":"oc_example_group","text":"`+draft+`","idempotency_key":"adapted"}`)
+	if rec, out := postToneAdapt(t, h.Service, `{"text":"`+draft+`","from_identity":"bot","to_identity":"user","locale":"en"}`,
+		map[string]string{RoleHeader: roleFull, assistantwire.DeviceIDHeader: "dev_web_1"}); rec.Code != http.StatusOK || out["text"] != adapted {
+		t.Fatalf("adapt: %d %v", rec.Code, out)
+	}
+	yes := true
+	if _, err := h.Service.Action(context.Background(), Action{Op: "answer", InteractionID: card.ID, Answer: standingJSON(t, proto.Resolution{Allow: &yes, EditedText: adapted})}); err != nil {
+		t.Fatal(err)
+	}
+	if res := <-done; res.err != nil || len(st.audit) != 1 || st.audit[0].ToneCard != "tc_00000000000000e3" || st.audit[0].ToneCardVersion != 4 {
+		t.Fatalf("sent %v: %+v", res.err, st.audit)
+	}
+}

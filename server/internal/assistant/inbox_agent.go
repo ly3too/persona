@@ -132,8 +132,10 @@ type InboxAgent struct {
 	// SpawnedTodoIDs records tracked to-dos created by agent_start from this item's processing conversation
 	// so exclusive prep to-dos can be settled once the owner replies or archives the item; persisted, not listed.
 	SpawnedTodoIDs []string `json:"spawned_todo_ids,omitempty"`
-	// ProcessingTurn identifies the latest prompt issued to this processing conversation.
-	ProcessingTurn string `json:"processing_turn,omitempty"`
+	// ProcessingTurn identifies the latest prompt issued to this processing conversation; ToneCard is the tone card its
+	// first message carried (#28985), which a reply it suggests is written with.
+	ProcessingTurn string            `json:"processing_turn,omitempty"`
+	ToneCard       proto.ToneCardRef `json:"tone_card,omitzero"`
 	// DeferredAt is when this item's oldest held programmatic wake joined the eligibility queue. WakeSlot reserves
 	// the processing conversation's admitted slot while HandlingAgent (or another non-looking state) hides it from
 	// the ordinary running count. Both are persisted internal bookkeeping and are stripped from listed items.
@@ -674,7 +676,8 @@ func (s *Service) startInboxAgents(ctx context.Context, cfg InboxAgentConfig, on
 				}
 				s.logf("inbox: agent for %s: %v", j.it.ID, err)
 			} else {
-				a.State, a.MachineID, a.SessionID = AgentRunning, machineID, sessionID
+				a.State, a.MachineID, a.SessionID, a.ToneCard = AgentRunning, machineID, sessionID, style.Tone // its first message's card
+				s.tonecards().Spoke(sessionID, style.Tone)
 				a.deliveryFails, a.deliveryAfter = 0, time.Time{}
 				// The first message carried the notes pending when it was made; those told since still go.
 				a.keepToldSince(j.carried)

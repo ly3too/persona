@@ -69,6 +69,7 @@ func startMessageSendCard(t *testing.T, s *Service, machine, session, raw string
 func TestMessageSendCardSetsEditableTextAndSendsEditedBodyWithAudit(t *testing.T) {
 	t.Run("edited allow sends edited body and records edited_from", func(t *testing.T) {
 		h, st, c, _ := outboundTestHub(t)
+		h.Service.tonecards().Spoke("s1", proto.ToneCardRef{ID: "tc_00000000000000e1", Version: 2}) // a bot's send never keeps it
 		card, done := startMessageSendCard(t, h.Service, "server", "s1",
 			`{"channel":"larkcli","target":"oc_example_group","text":"Original assistant draft.","idempotency_key":"edit-1"}`)
 		if card.EditableText != "Original assistant draft." || !card.CanClarify || !card.NoHandBack || card.AlwaysHonored == nil || *card.AlwaysHonored {
@@ -96,7 +97,7 @@ func TestMessageSendCardSetsEditableTextAndSendsEditedBodyWithAudit(t *testing.T
 		row := st.audit[0]
 		if row.Text != "Owner-edited update." || row.Summary != "Owner-edited update." ||
 			row.OriginKind != connectorwire.SentOriginAPI || row.NodeID != "server" || row.Lang != proto.VoiceLintLangEn ||
-			row.PipelineVersion != "" || row.EditReason != "" || row.LintHits != nil || row.Authored != proto.SentAuthoredModelEdited {
+			row.PipelineVersion != "" || row.EditReason != "" || row.LintHits != nil || row.Authored != proto.SentAuthoredModelEdited || row.ToneCard != "" {
 			t.Fatalf("bot audit row = %+v", row)
 		}
 		var through map[string]string
@@ -106,7 +107,7 @@ func TestMessageSendCardSetsEditableTextAndSendsEditedBodyWithAudit(t *testing.T
 		}
 	})
 
-	t.Run("user edited card records origin_kind, lang, pipeline_version, lint_hits, and edit_reason", func(t *testing.T) {
+	t.Run("user edited card records origin_kind, lang, pipeline_version, lint_hits, edit_reason and the tone card", func(t *testing.T) {
 		h, st, _, _ := outboundTestHub(t)
 		setSettings(t, h.Service, func(v *Settings) {
 			m := proto.OutboundVoiceGateModeStrict
@@ -115,8 +116,10 @@ func TestMessageSendCardSetsEditableTextAndSendsEditedBodyWithAudit(t *testing.T
 		if err := st.PutSetting(context.Background(), outboundIdentityKey, "user"); err != nil {
 			t.Fatal(err)
 		}
+		h.Service.tonecards().Spoke("s_main", proto.ToneCardRef{ID: "tc_00000000000000e1", Version: 2}) // the card its prompt carried (#28985)
 		card, done := startMessageSendCard(t, h.Service, "server", "s_main",
 			`{"channel":"larkcli","target":"oc_example_group","text":"要不我先帮你改一下文档。","idempotency_key":"user-voice-meta"}`) // i18n-ignore: Chinese voice-gate fixture
+		h.Service.tonecards().Spoke("s_main", proto.ToneCardRef{ID: "tc_00000000000000e2"}) // rebound after the text was written
 		if card.LintReport == nil || len(card.LintReport.HardBlocks) == 0 {
 			t.Fatalf("expected card with hard_blocks, got %+v", card)
 		}
@@ -134,7 +137,7 @@ func TestMessageSendCardSetsEditableTextAndSendsEditedBodyWithAudit(t *testing.T
 		r := st.audit[0]
 		if r.OriginKind != connectorwire.SentOriginMain || r.NodeID != "server" || r.Lang != proto.VoiceLintLangZh ||
 			r.PipelineVersion != connectorwire.SentVoicePipelineVersion || r.EditReason != proto.VoiceLintEditReasonOverstepped ||
-			r.LintHits == nil || len(r.LintHits.HardBlocks) == 0 || len(r.LintHits.AutoFixes) != 1 {
+			r.LintHits == nil || len(r.LintHits.HardBlocks) == 0 || len(r.LintHits.AutoFixes) != 1 || r.ToneCard != "tc_00000000000000e1" || r.ToneCardVersion != 2 {
 			t.Fatalf("user voice-gate audit row = %+v (lint_hits=%+v)", r, r.LintHits)
 		}
 	})

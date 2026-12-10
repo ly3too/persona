@@ -712,7 +712,7 @@ func TestInboxTaskDraftCardSelectedSender(t *testing.T) {
 	it := &InboxItem{
 		ID: "lark:card1", Source: "lark", Kind: KindGroup, Last: "700999", UpdatedAt: time.Now().UTC(),
 		Lark:  &InboxLark{AccountID: 2, FeedID: "700123456", ReplyTo: "700999"},
-		Agent: &InboxAgent{State: AgentRunning, SessionID: "s1", TodoID: todo.ID},
+		Agent: &InboxAgent{State: AgentRunning, SessionID: "s1", TodoID: todo.ID, ToneCard: proto.ToneCardRef{ID: "tc_00000000000000f1", Version: 3}},
 	}
 	h.Service.inbox.mu.Lock()
 	h.Service.inbox.items[it.ID] = it
@@ -747,8 +747,8 @@ func TestInboxTaskDraftCardSelectedSender(t *testing.T) {
 	}
 	lastRow, lt := st.lastAudit()
 	if lt["kind"] != "user_direct" || lt["surface"] != inboxSurfaceTaskDraft || lt["selected_sender"] != "larkcli:user" || lt["outcome"] != "sent" ||
-		lastRow.Authored != "model_edited" { // the card's draft, edited (#28305)
-		t.Fatalf("task_draft SentAsUser let_through = %v, authored %q", lt, lastRow.Authored)
+		lastRow.Authored != "model_edited" || lastRow.ToneCard != "tc_00000000000000f1" || lastRow.ToneCardVersion != 3 { // the card's draft, edited (#28305), with the twin's card (#28985)
+		t.Fatalf("task_draft SentAsUser let_through = %v, authored %q, card %q", lt, lastRow.Authored, lastRow.ToneCard)
 	}
 
 	// Repeat with same card ID is idempotent (zero second send).

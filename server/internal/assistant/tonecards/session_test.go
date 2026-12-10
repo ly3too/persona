@@ -2,12 +2,14 @@ package tonecards_test
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/nwverse/persona/server/internal/assistant/tonecards"
 	"github.com/nwverse/persona/server/internal/assistantwire"
+	"github.com/nwverse/persona/server/internal/proto"
 )
 
 // sessionSets is a store holding one set.
@@ -214,5 +216,71 @@ func TestSessionBlockChannels(t *testing.T) {
 	}
 	if block, _, _ := c.SessionBlock(ctx, known.Origin("extension", "", "Bad Id")); strings.Contains(block, larkRules) {
 		t.Fatal("an id a binding cannot name matched a channel binding")
+	}
+}
+
+// What a conversation's prompt carries is noted where the caller puts it there, and only there: its slot (any
+// conversation), its live snapshot (only where the owner reads it), a first message (Spoke). A question asked with
+// neither, a public mention's turn, the AI twin's slot without an override and a push card leave the note as it was.
+func TestSpokenNotesWhatThePromptCarries(t *testing.T) {
+	ctx := context.Background()
+	owner := proto.ToneCardRef{ID: "tc_00000000000000a1", Version: 1}
+	c := sessionComponent(sessionBindings...)
+	known := tonecards.NewSession("s1").Known(true)
+	note := func(s tonecards.Session) proto.ToneCardRef { c.SessionBlock(ctx, s); return c.Spoken("s1") }
+
+	if got := note(known.Main(true)); got != (proto.ToneCardRef{}) {
+		t.Fatalf("a question noted a card: %+v", got)
+	}
+	if got := note(known.Main(true).Snapshot(true)); got != owner {
+		t.Fatalf("the main chat's snapshot: %+v", got)
+	}
+	if got := note(known.Main(true).Slot(true).Public(true)); got != owner {
+		t.Fatalf("a public mention's turn changed the note: %+v", got)
+	}
+	if got := note(known.Origin("lark_agent", "", "example-lark").Snapshot(true)); got != owner {
+		t.Fatalf("an as-owner conversation's snapshot (which carries no card) changed the note: %+v", got)
+	}
+	if got := note(known.Origin("lark_agent", "", "example-lark").Slot(true)); got.ID != "tc_00000000000000a2" {
+		t.Fatalf("an as-owner conversation's slot: %+v", got)
+	}
+	if got := note(known.Origin("task", "", "").Slot(true)); got != (proto.ToneCardRef{}) {
+		t.Fatalf("a conversation that never carries a card kept one: %+v", got)
+	}
+
+	// A push card covers only notification and card text, never a message the conversation sends.
+	pushOnly := sessionComponent(assistantwire.ToneBinding{Surface: assistantwire.ToneSurfacePush, Card: "tc_00000000000000a3"})
+	if block, _, _ := pushOnly.SessionBlock(ctx, known.Main(true).Slot(true)); !strings.Contains(block, pushRules) ||
+		pushOnly.Spoken("s1") != (proto.ToneCardRef{}) {
+		t.Fatalf("the push card was noted as the conversation's: %q %+v", block, pushOnly.Spoken("s1"))
+	}
+
+	// The AI twin: its first message's card stands until an override rides its slot.
+	item := assistantwire.TonePlace{Surface: assistantwire.ToneSurfaceInboxDraft, Audience: assistantwire.ToneAudienceContact,
+		Channel: "lark", Conversation: "lark:oc_example", Contact: "lark:ou_example"}
+	twin := known.Origin("inbox", "item1", "").Item(item).Slot(true)
+	c.Spoke("s1", proto.ToneCardRef{ID: "tc_00000000000000a2", Version: 7})
+	if got := note(twin); got != (proto.ToneCardRef{ID: "tc_00000000000000a2", Version: 7}) {
+		t.Fatalf("the twin's slot without an override dropped its first message's card: %+v", got)
+	}
+	c = sessionComponent(append(sessionBindings, assistantwire.ToneBinding{Contact: "lark:ou_example", Card: "tc_00000000000000a4"})...)
+	if got := note(twin); got.ID != "tc_00000000000000a4" {
+		t.Fatalf("the twin's override: %+v", got)
+	}
+	c.Spoke("s1", proto.ToneCardRef{})
+	if got := c.Spoken("s1"); got != (proto.ToneCardRef{}) {
+		t.Fatalf("no card noted kept one: %+v", got)
+	}
+}
+
+// The notes are bounded: past the bound the conversation noted longest ago goes, the others stay.
+func TestSpokenIsBounded(t *testing.T) {
+	c := sessionComponent()
+	card := proto.ToneCardRef{ID: "tc_00000000000000a1", Version: 1}
+	for i := range 4097 {
+		c.Spoke(fmt.Sprint("s", i), card)
+	}
+	if c.Spoken("s0") != (proto.ToneCardRef{}) || c.Spoken("s1") != card || c.Spoken("s4096") != card {
+		t.Fatalf("bound: %+v %+v %+v", c.Spoken("s0"), c.Spoken("s1"), c.Spoken("s4096"))
 	}
 }
