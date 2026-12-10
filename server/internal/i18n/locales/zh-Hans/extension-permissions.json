@@ -10,7 +10,7 @@
   "launcher_keys_detail": "查额度、画启动器页上的面板和它自己的页面（比如侧边栏里的额度）；它看不到 Key：Persona 服务器或有这个启动器的电脑替它发请求，只发到启动器自己的网关",
   "gh_login_title": "用你电脑上 gh 的 GitHub 登录",
   "gh_login_detail": "从你选的那台电脑上读 gh 登录的 token，只放在它的内存里，用来访问 GitHub",
-  "usage_gateways_title": "读取额度来源里网关的账号清单（不含 Key）",
+  "usage_gateways_title": "读取用量来源里网关的账号清单（不含 Key）",
   "usage_gateways_detail": "「服务器管理 › 用量来源」里接的账号池网关有哪些账号、状态和额度，用的是 Persona 服务器上次读到的；拿不到管理 Key",
   "hub_api_title": "完整权限（旧写法）",
   "hub_api_detail": "拿到 Persona 服务器的完整 token，能做它的主人能做的一切：读知识库、驱动各台电脑上的 Agent……；新的扩展只要用得到的那几项（permissions.hub）",

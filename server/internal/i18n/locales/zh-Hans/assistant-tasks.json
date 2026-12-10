@@ -206,5 +206,7 @@
   "placement_headroom_load": "负载 {load}/{cores} 核",
   "placement_part_sep": "，",
   "placement_auto_selected": "自动选机：{headroom}",
-  "placement_auto_selected_hub": "自动选机（没有其他可用电脑在线，回退到运行 Persona 服务器的电脑）：{headroom}"
+  "placement_auto_selected_hub": "自动选机（没有其他可用电脑在线，回退到运行 Persona 服务器的电脑）：{headroom}",
+  "placement_auto_selected_bare": "自动选机",
+  "placement_auto_selected_hub_bare": "自动选机（没有其他可用电脑在线，回退到运行 Persona 服务器的电脑）"
 }

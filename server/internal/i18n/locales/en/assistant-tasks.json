@@ -208,5 +208,7 @@
   "placement_headroom_load": "load {load}/{cores} cores",
   "placement_part_sep": ", ",
   "placement_auto_selected": "auto-selected: {headroom}",
-  "placement_auto_selected_hub": "auto-selected the computer running the Persona server (no other eligible computer online): {headroom}"
+  "placement_auto_selected_hub": "auto-selected the computer running the Persona server (no other eligible computer online): {headroom}",
+  "placement_auto_selected_bare": "auto-selected",
+  "placement_auto_selected_hub_bare": "auto-selected the computer running the Persona server (no other eligible computer online)"
 }

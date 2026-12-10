@@ -206,5 +206,7 @@
   "placement_headroom_load": "負荷 {load}/{cores} コア",
   "placement_part_sep": "，",
   "placement_auto_selected": "自動選択：{headroom}",
-  "placement_auto_selected_hub": "自動選択（利用可能なほかのコンピューターがオンラインでないため、Persona サーバーを動かしているコンピューターを選択）：{headroom}"
+  "placement_auto_selected_hub": "自動選択（利用可能なほかのコンピューターがオンラインでないため、Persona サーバーを動かしているコンピューターを選択）：{headroom}",
+  "placement_auto_selected_bare": "自動選択",
+  "placement_auto_selected_hub_bare": "自動選択（利用可能なほかのコンピューターがオンラインでないため、Persona サーバーを動かしているコンピューターを選択）"
 }
