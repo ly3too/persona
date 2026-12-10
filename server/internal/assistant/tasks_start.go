@@ -2425,7 +2425,7 @@ func (s *Service) reconcileBeforeManualRetry(ctx context.Context, planID string,
 			continue
 		}
 		if _, presence, serr := s.sessionState(ctx, a.MachineID, a.SessionID); presence == sessionPresenceUnknown {
-			return nil, false, retryRefused{continuesAgentStateUnknownErr(cur.ID, a.MachineID, a.SessionID, serr)}
+			return nil, false, retryRefused{retryAgentStateUnknownErr(cur.ID, a.MachineID, a.SessionID, serr)}
 		}
 	}
 

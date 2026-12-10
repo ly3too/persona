@@ -67,8 +67,18 @@ func agentListUnavailableErr(machine, id string, cause error) error {
 }
 
 func continuesAgentStateUnknownErr(todoID, machine, id string, cause error) error {
+	return agentStateUnknownBlocker("assistant-tools.continues_agent_state_unknown", todoID, machine, id, cause)
+}
+
+// retryAgentStateUnknownErr is the same refusal for a manual Retry in the app: worded for the person who tapped it,
+// without the tasks tool's "continues:" field name in front.
+func retryAgentStateUnknownErr(todoID, machine, id string, cause error) error {
+	return agentStateUnknownBlocker("assistant-tools.retry_agent_state_unknown", todoID, machine, id, cause)
+}
+
+func agentStateUnknownBlocker(key, todoID, machine, id string, cause error) error {
 	wrapped := agentStateUnknownError{
-		msg: i18n.ErrEnglish("assistant-tools.continues_agent_state_unknown", i18n.Args{
+		msg: i18n.ErrEnglish(key, i18n.Args{
 			"todo":    todoID,
 			"machine": machine,
 			"id":      id,

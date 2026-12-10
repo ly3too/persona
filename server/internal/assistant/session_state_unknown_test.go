@@ -464,6 +464,10 @@ func TestTaskPlanContinuesAndManualRetryRefuseWhenAgentStateUnknown(t *testing.T
 		if !errors.As(err, &refused) || !errors.Is(err, errAgentStateUnknown) {
 			t.Fatalf("expected retryRefused wrapping errAgentStateUnknown, got: %T (%v)", err, err)
 		}
+		// The person who tapped Retry reads it: no tasks-tool field name in front.
+		if strings.Contains(err.Error(), "continues") {
+			t.Fatalf("a manual Retry's refusal names the tasks tool's field: %v", err)
+		}
 	})
 
 	t.Run("stopContinuedTaskAgents_refuses_unlisted_current_connection", func(t *testing.T) {
