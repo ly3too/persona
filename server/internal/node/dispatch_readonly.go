@@ -7,6 +7,9 @@ import (
 	"github.com/nwverse/persona/server/internal/readonlycmd"
 )
 
+// dispatchReadonlyToolMatcher registers the built-ins that a readonly dispatch must not execute, plus PowerShell.
+const dispatchReadonlyToolMatcher = "PowerShell|Write|Edit|MultiEdit|NotebookEdit|ExitPlanMode"
+
 // dispatchReadonlyDecision enforces the hub-resolved readonly capability before a tool executes. The legacy
 // permission mode is deliberately not consulted: a readonly Claude task can run in bypassPermissions or have an
 // Always-allow rule, in which case Claude Code may never raise PermissionRequest and the hub's card policy cannot run.
