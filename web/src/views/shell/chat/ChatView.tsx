@@ -93,7 +93,7 @@ import { subscribe as subscribeLook } from "../../../ui/look";
 import { warmMarkdown } from "../../../ui/MarkdownOnDemand";
 import { CodeTerminal } from "../../../ui/code-terminal";
 import { chatAgents, chatTasks, workspaceSubjectOf } from "../../../lib/workspace-chat";
-import { workspaceLab } from "../../../lib/labs";
+import { useWorkspaceLab, workspaceLab } from "../../../lib/labs";
 import { locateInSidebar, sidebarLocateTarget, type SidebarLocateTarget } from "../../../lib/sidebar-api";
 import { HOME_FEATURE } from "../../../lib/shell-entry";
 const ArchivedNotice = lazy(() => import("../../../ui/ArchivedNotice"));
@@ -263,7 +263,7 @@ import { externalOpening, openerOf } from "../../../lib/conversation-origin-read
 import { usePersona } from "../../assistant/Persona";
 import { agentLabel } from "../../../lib/mentions";
 import { ChatStageContext, ChatTail, useChatBar, useComposerAction } from "../../../core/ChatSlots";
-import { standaloneOn, type ChatPageProps } from "../../../core/module-host";
+import { moduleOn, standaloneOn, useModuleStates, type ChatPageProps } from "../../../core/module-host";
 import { SCREEN_PAGE, showsScreen } from "../../../lib/screen-offer";
 import { ChatOnlyNote, FailureCard, ReadinessCard, useReadinessGate, type ReadinessGate } from "../../assistant/Readiness";
 import { codedFailure, knownAction, refreshReadiness, type CodedFailure } from "../../../lib/readiness";
@@ -1402,6 +1402,8 @@ function ActiveChatView({ mid, sid, assistant, assistantManager, starting: launc
   // to); they are dropped on Cancel or once they went (every host keys a ChatView by its chat: a new chat starts afresh)
   const [picker, setPicker] = useState<MessagePick>();
   const endPick = useCallback(() => setPicker(undefined), []);
+  useModuleStates();
+  const externalReviewOn = moduleOn("external-review");
   const [reviewShare, setReviewShare] = useState<{ open: boolean; draft?: ReviewDraftInput }>({ open: false });
   // one function for the chat's life, so the memoized Header does not draw again on every push
   const manageReviews = useCallback(() => setReviewShare({ open: true }), []);
@@ -5362,7 +5364,7 @@ function ActiveChatView({ mid, sid, assistant, assistantManager, starting: launc
         onInterrupt={interrupt}
         last={faceLast}
         onSearch={openSearch}
-        onManageReviews={manageReviews}
+        onManageReviews={externalReviewOn ? manageReviews : undefined}
         onImportantTurns={timelineHighlightsOn && !embedded ? openImportant : undefined}
         onActivity={isMain ? openActivity : undefined}
         topCenter={topCenter}
@@ -6158,7 +6160,7 @@ function ActiveChatView({ mid, sid, assistant, assistantManager, starting: launc
         <p className="text-[13px] leading-relaxed text-ink-2">{t("chat-chatview.draft_detail")}{draftRefusal?.clearable === undefined && t("chat-chatview.draft_multiline")}</p>
         {draftRefusal?.draft && <pre className="mt-2.5 max-h-40 overflow-auto rounded-[8px] bg-inset px-2.5 py-2 font-mono text-[12px] whitespace-pre-wrap text-ink shadow-hairline">{draftRefusal.draft}</pre>}
       </Dialog>
-      {reviewShare.open && (
+      {externalReviewOn && reviewShare.open && (
         <ReviewShareDialog
           key={`${mid}/${sid}/${reviewShare.draft?.itemId ?? "list"}`}
           draft={reviewShare.draft}
@@ -6520,8 +6522,9 @@ export const Header = memo(function Header({
   // Agent chat Session overview's place (its first tab, D3), in a Persona chat Tasks'; Files, Screen and Terminal are its
   // tabs (⌘J and ⋯ still switch the middle). Main Chat and Directions resume their own worker instead of the
   // shortcut's last panel, which can belong to another conversation.
-  const workspaceAgent = !chrome && Boolean(overview) && workspaceLab();
-  const workspace = workspaceAgent || Boolean(!chrome && assistant && placement && workspaceLab());
+  const workspaceEnabled = useWorkspaceLab();
+  const workspaceAgent = !chrome && Boolean(overview) && workspaceEnabled;
+  const workspace = workspaceAgent || Boolean(!chrome && assistant && placement && workspaceEnabled);
   const toWorkspace = (first: () => void) => ({
     label: t("chat-chatview.workspace"),
     icon: "workspace" as const,
