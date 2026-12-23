@@ -352,7 +352,7 @@ export const errorKey = (line: APIErrorLine) => `${line.id}#${line.count}`;
 
 /** The error the chat stopped on, over the composer (cindy's ErrorBanner, #5313): the card the chat would draw, with what
  *  can be done about it now (Fix it, Retry, Edit last message) and ✕. While it is here the chat leaves the line out. */
-export function ErrorBanner({ line, assistant, launcher, limit, fix, turnErrorCode, exhausted, onRetry, onEditLastMessage, onCompactAndResend, compactingToResend, onDismiss }: {
+export function ErrorBanner({ line, assistant, launcher, limit, fix, turnErrorCode, exhausted, onRetry, onResend, onEditLastMessage, onCompactAndResend, compactingToResend, onDismiss }: {
   line: APIErrorLine;
   assistant?: boolean;
   /** The session's launcher keeps a text-derived fallback fix scoped when the hub has no turn_error_code. */
@@ -368,6 +368,8 @@ export function ErrorBanner({ line, assistant, launcher, limit, fix, turnErrorCo
   exhausted?: RecoveryExhaustedView | null;
   /** Sends "continue"; offered only for an error that may pass by itself and needs no fix. */
   onRetry?: () => void;
+  /** Sends the failed message again, for a fix that asks for it (TurnFix.resend). */
+  onResend?: () => void;
   onEditLastMessage?: () => void;
   /** Compacts the conversation and resends the failed turn (#13045); offered only when the session supports compaction. */
   onCompactAndResend?: () => void;
@@ -383,7 +385,8 @@ export function ErrorBanner({ line, assistant, launcher, limit, fix, turnErrorCo
   // the text-derived fix points at Persona's model settings: only for Persona's own conversations
   const f = !compactKind && assistant ? (fix ?? turnErrorFix(line.info.code, launcher)) : null;
   // A fix-type error (sign-in, model route) keeps its own fix card: an exhausted marker never overrides it (#7824).
-  const shownExhausted = f || compactKind ? null : exhausted;
+  // A safeguards refusal is no such error: why the other models failed too stays on its card.
+  const shownExhausted = f && !f.resend || compactKind ? null : exhausted;
   return (
     <APIErrorCard
       info={line.info}
@@ -393,6 +396,7 @@ export function ErrorBanner({ line, assistant, launcher, limit, fix, turnErrorCo
       turnErrorCode={turnErrorCode}
       exhausted={shownExhausted}
       onRetry={!compactKind && onRetry && (f ? f.action === "retry" || f.retry : shownExhausted || retryable(line.info)) ? onRetry : undefined}
+      onResend={f?.resend ? onResend : undefined}
       onEditLastMessage={!assistant && line.info.code === "safeguards" ? onEditLastMessage : undefined}
       onCompactAndResend={compactKind ? onCompactAndResend : undefined}
       compactingToResend={compactingToResend}
@@ -410,7 +414,7 @@ function UsageLimitLine({ text, onDismiss }: { text: string; onDismiss?: () => v
 /** A model API error (cindy's error notice): why, in words, whether it passes by itself under it, then its actions; the
  *  ids, the status code, how many times in a row and the original are under "Error details". One the user must fix (not
  *  signed in, a wrong key, a model that is not there) says so instead, with "Fix it" (docs/assistant/onboarding.md 4.4). */
-function APIErrorCard({ info, count, at, onRetry, onEditLastMessage, onCompactAndResend, compactingToResend, fix, turnErrorCode, onDismiss, exhausted }: { info: APIErrorInfo; count: number; at?: string; onRetry?: () => void; onEditLastMessage?: () => void; onCompactAndResend?: () => void; compactingToResend?: boolean; fix?: TurnFix | null; turnErrorCode?: string; onDismiss?: () => void; exhausted?: RecoveryExhaustedView | null }) {
+function APIErrorCard({ info, count, at, onRetry, onResend, onEditLastMessage, onCompactAndResend, compactingToResend, fix, turnErrorCode, onDismiss, exhausted }: { info: APIErrorInfo; count: number; at?: string; onRetry?: () => void; onResend?: () => void; onEditLastMessage?: () => void; onCompactAndResend?: () => void; compactingToResend?: boolean; fix?: TurnFix | null; turnErrorCode?: string; onDismiss?: () => void; exhausted?: RecoveryExhaustedView | null }) {
   const compactKind = compactResendKind(info.code, turnErrorCode);
   const freshContext = compactKind === MEDIA_BUDGET_CODE || compactKind === CONTEXT_STALLED_CODE;
   let reason = fix ? fix.title : info.reason || t("chat-lines.reply_failed");
@@ -480,6 +484,11 @@ function APIErrorCard({ info, count, at, onRetry, onEditLastMessage, onCompactAn
           {onRetry && (
             <Button icon="retry" size="sm" className="touch-hit" title={t("chat-lines.retry_title")} onClick={onRetry}>
               {t("chat-lines.retry")}
+            </Button>
+          )}
+          {onResend && (
+            <Button icon="retry" size="sm" className="touch-hit" onClick={onResend}>
+              {t("chat-lines.resend")}
             </Button>
           )}
           {onEditLastMessage && (

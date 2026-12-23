@@ -262,6 +262,8 @@ export interface TurnFix {
   label?: string;
   /** Retry stays offered beside the action: the error may pass on another try as well as on another model. */
   retry?: boolean;
+  /** Instead of Retry's "continue", the failed message goes again: the refused turn is cut from the conversation. */
+  resend?: boolean;
   onPickModel?: () => boolean;
   back?: { label: string; run: () => void };
   /** Back to the last setup the chat finished a turn on (…/model/restore): a Persona chat whose pick the hub keeps. */
@@ -297,6 +299,11 @@ export function turnErrorFix(code: string | undefined, launcher?: string): TurnF
       // itself. Another model for this chat (its own panel), or simply another try; never model_route's card.
       return { title: title("lib-readiness.turn_upstream_invalid_argument"), detail: t("lib-readiness.turn_upstream_invalid_argument_detail"),
         action: "pick_model", launcher: name, label: t("lib-readiness.turn_upstream_invalid_argument_switch"), retry: true };
+    case "safeguards":
+      // The model's safeguards declined the turn (#38992), and so did the fallback, if any. Nothing goes on by itself:
+      // the owner picks another model for this chat, then sends the message again. No model is named or assumed here.
+      return { title: title("lib-api-errors.safeguards"), detail: t("lib-readiness.turn_safeguards_detail"),
+        action: "pick_model", launcher: name, label: t("lib-readiness.turn_upstream_invalid_argument_switch"), resend: true };
   }
   return null;
 }
