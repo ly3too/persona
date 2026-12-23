@@ -5269,6 +5269,7 @@ function ActiveChatView({ mid, sid, assistant, assistantManager, starting: launc
   const canOfferCompactResend = Boolean(
     isBannerCompactResend && compactResend.supported && (compactResend.mode === "assistant-fresh-segment" || canResendFailedTurn(failedTurnCandidate)),
   );
+  const canResendRefused = resendsRefused && canResendFailedTurn(failedTurnCandidate);
   const resendRefused = async () => {
     const resolved = await resolveFailedTurnPayload(failedTurnCandidate, mid, sid);
     if (chatNow.current !== `${mid}/${sid}`) return true;
@@ -5935,8 +5936,7 @@ function ActiveChatView({ mid, sid, assistant, assistantManager, starting: launc
             exhausted={exhausted}
             fix={turnFix}
             turnErrorCode={session?.turn_error_code}
-            onRetry={canRetry ? () => void retryError() : undefined}
-            onResend={resendsRefused && canResendFailedTurn(failedTurnCandidate) ? () => void retryError(resendRefused) : undefined}
+            onRetry={turnFix?.resend ? (canResendRefused ? () => void retryError(resendRefused) : undefined) : canRetry ? () => void retryError() : undefined}
             onEditLastMessage={onEditLastMessage}
             onCompactAndResend={canOfferCompactResend ? () => void compactAndResend() : undefined}
             compactingToResend={compactingToResend || (isAssistant && compacting)}
